@@ -5,7 +5,7 @@ import re
 import tomllib
 
 from koala.programs import folder, load
-from koala.scope import LISTS, WEB_PORTS, Program, Rule, ScopeError, parse
+from koala.scope import WEB_PORTS, Program, Rule, ScopeError, parse
 from koala.ui import (
     BOLD,
     DIM,
@@ -37,7 +37,9 @@ ai_allowed = {ai_allowed}
 in_scope = {in_scope}
 out_of_scope = {out_of_scope}
 
-{comment}allowed = {allowed}
+# Not targets: what the pages need to work (scripts, fonts, an API, a login).
+# Never test them. Pick them with: koala allow <program>
+allowed = {allowed}
 
 # Requests per second, enforced by the proxy across all tools.
 rate = {rate}
@@ -45,13 +47,6 @@ rate = {rate}
 # Required User-Agent or header, e.g. ["User-Agent: ywh-xxx"].
 headers = {headers}
 """
-COMMENT = """\
-# Not targets: what the pages need to work (scripts, fonts, an API, a login).
-# Never test them. Pick them with: koala allow <program>
-"""
-# The allowed list and the two it replaced, with the comments above them.
-OLD = r'(?m)^# (?:Not targets|Never test them|assets:|services:|"example\.com/static").*\n'
-LIST = rf"(?ms)^(?:{'|'.join(LISTS)})\s*=\s*\[.*?\]\n"
 
 
 def sheet(**values):
@@ -68,7 +63,7 @@ def sheet(**values):
     }
     # JSON strings, numbers, booleans and lists of strings are valid TOML.
     fields = {key: json.dumps(value) for key, value in (defaults | values).items()}
-    return TEMPLATE.format(comment=COMMENT, **fields)
+    return TEMPLATE.format(**fields)
 
 
 def ask_rate(answer):
@@ -151,17 +146,6 @@ def related(entry, name):
     return entry
 
 
-def rewrite(text, entries):
-    """The sheet with one allowed list, in place of whatever lists it had."""
-    block = f"{COMMENT}allowed = {json.dumps(entries)}\n"
-    before, found, after = re.sub(OLD, "", text), None, ""
-    if match := re.search(LIST, before):
-        before, found, after = before[: match.start()], match, before[match.end() :]
-    if not found:
-        return f"{before.rstrip()}\n\n{block}"
-    return before + block + re.sub(LIST, "", after)
-
-
 def allow(args):
     """Lists what the proxy refused; only a person adds any of it to the sheet."""
     program = load(args.program)
@@ -192,9 +176,12 @@ def allow(args):
             )
         elif answer in ("y", "yes"):
             added.append(name)
-    new = rewrite(text, current + added)
-    if not asked or new == text:
+    if not added:
         return
+    # Replace the key where it stands, or add it to a sheet without one.
+    line = f"allowed = {json.dumps(current + added)}"
+    new, count = re.subn(r"(?ms)^allowed\s*=\s*\[.*?\]$", lambda _: line, text)
+    new = new if count else f"{text.rstrip()}\n\n{line}\n"
     file.write_text(new)
     try:
         Program(file)

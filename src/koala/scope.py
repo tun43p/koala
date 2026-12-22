@@ -13,14 +13,9 @@ KEYS = {
     "in_scope",
     "out_of_scope",
     "allowed",
-    "assets",  # read as allowed: sheets written before the lists merged
-    "services",
     "rate",
     "headers",
 }
-
-
-LISTS = ("allowed", "assets", "services")
 
 
 class ScopeError(Exception):
@@ -98,7 +93,7 @@ class Program:
         self.url = config.get("url", "")
         self.include = [Rule(entry) for entry in config.get("in_scope", [])]
         self.exclude = [Rule(entry) for entry in config.get("out_of_scope", [])]
-        self.allowed = [Rule(entry) for key in LISTS for entry in config.get(key, [])]
+        self.allowed = [Rule(entry) for entry in config.get("allowed", [])]
         self.rate = config.get("rate", 2)
         self.headers = dict(self.header(line) for line in config.get("headers", []))
         if type(self.rate) is not int or self.rate < 1:

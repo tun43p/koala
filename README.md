@@ -120,9 +120,7 @@ headers = ["User-Agent: ywh-yourname"]
 - `koala allow <program>` lists what the proxy refused and, in a terminal, asks
   for each entry: `y`, `N`, or `e` to type a wider or narrower one in its place
   (`acme.com/api` for `acme.com/api/users/42`). Several refused paths under one
-  folder are proposed as that folder. Keep entries narrow. Sheets that still
-  have `assets` and `services` are read as `allowed`, and rewritten the next
-  time you run `koala allow`.
+  folder are proposed as that folder. Keep entries narrow.
 
 ## How it works
 

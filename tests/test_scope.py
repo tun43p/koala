@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from koala.scope import Program, ScopeError
-from koala.sheet import rewrite, sheet
+from koala.sheet import sheet
 
 SHEET = """
 in_scope = ["*.example.com", "api.other.io/v1", "dev.other.io:8443"]
@@ -95,9 +95,8 @@ class Scope(unittest.TestCase):
         sheet = program(
             'in_scope = ["app.example.com/challenge"]\n'
             'out_of_scope = ["app.example.com/static/private"]\n'
-            'allowed = ["app.example.com/static", "sso.example.org"]\n'
-            'assets = ["cdn.example.net"]\n'  # a sheet from before the merge
-            'services = ["app.example.com/api/login"]\n'
+            'allowed = ["app.example.com/static", "sso.example.org",'
+            ' "cdn.example.net", "app.example.com/api/login"]\n'
         )
         for url in (
             "https://app.example.com/static/app.js",
@@ -120,16 +119,6 @@ class Scope(unittest.TestCase):
         self.assertTrue(sheet.host_in_scope("cdn.example.net", 443))
         self.assertTrue(sheet.host_in_scope("sso.example.org", 443))
         self.assertFalse(sheet.host_in_scope("other.example.net", 443))
-
-    def test_rewrite(self):
-        old = sheet().replace(
-            "allowed = []", 'assets = ["a.test/js"]\nservices = ["b.test"]'
-        )
-        new = rewrite(old, ["a.test/js", "b.test", "c.test/api"])
-        self.assertEqual(new, sheet(allowed=["a.test/js", "b.test", "c.test/api"]))
-        self.assertEqual(rewrite(new, ["a.test/js", "b.test", "c.test/api"]), new)
-        bare = 'in_scope = ["x.test"]\n'
-        self.assertEqual(len(program(rewrite(bare, ["y.test"])).allowed), 1)
 
     def test_sheet_round_trip(self):
         values = {
