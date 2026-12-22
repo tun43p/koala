@@ -107,9 +107,10 @@ info | check | assets | services | notes | runs | remove | recon | crawl | fuzz 
   case $program in
   '' | *[!a-z0-9-]*)
     if [ "$tty" = true ]; then
-      run none pick
-      program=$(cat "$data/.pick")
-      rm -f "$data/.pick"
+      # A new file name each time: the machine caches what the host deletes.
+      run none pick ".pick-$$"
+      program=$(cat "$data/.pick-$$")
+      rm -f "$data/.pick-$$"
       shift
       set -- "$command" "$program" "$@"
     fi

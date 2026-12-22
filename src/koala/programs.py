@@ -49,7 +49,7 @@ def visible():
             yield file.parent.name, program, error
 
 
-def programs():
+def programs(*_):
     for name, program, error in visible():
         if not program:
             print(paint(name, BOLD), paint(f"invalid sheet: {error}", RED))
@@ -60,14 +60,16 @@ def programs():
         print(f"{paint(name, BOLD)}  {switches}  {paint(scope, DIM)}")
 
 
-def pick():
-    """Lets a person choose a program; the launcher reads the answer back."""
+def pick(answer):
+    """Lets a person choose a program; the launcher reads the answer file back."""
     names = [name for name, _, _ in visible()]
     if not interactive():
         raise ScopeError("give a program, see: koala list")
     if not names:
         raise ScopeError("no program yet, run: koala new <program>")
-    (DATA / ".pick").write_text(menu("Which program?", names))
+    if not re.fullmatch(r"\.pick-\d+", answer):
+        raise ScopeError("pick is run by the launcher")
+    (DATA / answer).write_text(menu("Which program?", names))
 
 
 def info(args):
@@ -128,7 +130,9 @@ def files(args, kind):
     if args.file is None and not mode and names and interactive():
         args.file = menu(f"Which file in {kind}?", names)
     if args.file is None and not mode:
-        print(*names, sep="\n")
+        if not names:
+            print(paint(f"nothing in {kind} yet", DIM), file=sys.stderr)
+        print(*names, sep="\n", end="\n" if names else "")
     elif args.file is None or Path(args.file).name != args.file:
         raise ScopeError(f"give a file name, see: koala {kind} {args.program}")
     elif mode:

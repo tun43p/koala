@@ -61,7 +61,7 @@ def main():
         return usage()
     try:
         if sys.argv[1] in BARE:
-            return BARE[sys.argv[1]]() or 0
+            return BARE[sys.argv[1]](*sys.argv[2:]) or 0
         args = parse()
         return args.function(args) or 0
     except (ScopeError, tomllib.TOMLDecodeError, OSError) as error:
