@@ -58,6 +58,7 @@ koala fuzz acme https://app.acme.com/FUZZ words.txt  # ffuf
 koala http acme https://app.acme.com/api -X POST -d 'a=1'  # one curl request
 koala runs acme                                 # list saved results
 koala runs acme proxy.jsonl                     # every request sent or refused
+koala edit acme idor.md                         # write a note in $EDITOR
 koala notes acme                                # list notes and findings
 koala notes acme idor.md                        # print one
 koala notes acme idor.md --append < draft.md    # or --write to replace it
@@ -78,9 +79,9 @@ notes and findings, plain files you can edit directly).
 
 Output is coloured in a terminal and plain when piped or when `NO_COLOR` is set.
 
-In a terminal, a command given without its program shows a menu of your programs
-(arrow keys, Enter), and `koala notes` or `koala runs` without a file shows a
-menu of the files. Piped, or run by an AI agent, they list instead.
+`koala install` also links a zsh completion: Tab completes the commands, your
+programs, and the files of `notes`, `edit` and `runs`. It reads the data folder
+directly, without starting a container.
 
 `koala uninstall` removes the image, the networks, the certificate volume and
 the link in `~/.local/bin`. It never deletes program data: remove

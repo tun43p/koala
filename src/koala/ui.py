@@ -1,4 +1,4 @@
-"""What koala shows and asks in a terminal: colours, help, prompts, menus."""
+"""What koala shows and asks in a terminal: colours, help, prompts."""
 
 import os
 import re
@@ -43,6 +43,7 @@ HELP = (
             ("check <program> <target>", "tell whether a target is in scope"),
             ("assets <program>", "let the browser load what the proxy refused"),
             ("services <program>", "let the pages call what they depend on"),
+            ("edit <program> [file]", "open a note, or the notes folder, in $EDITOR"),
             ("notes <program> [file]", "list notes and findings, or print one"),
             (
                 "notes <program> <file> --append",
@@ -143,7 +144,6 @@ def usage():
             print(f"  {paint(name, BOLD, GREEN)} {paint(arguments, CYAN)}{pad}  {text}")
     print()
     for line in (
-        "In a terminal, leave <program> or [file] out to pick it from a list.",
         "Every request is checked against the scope and logged in runs/proxy.jsonl.",
         "Program data: ~/.local/share/koala/<program>/ (program.toml, runs/, notes/)",
     ):
@@ -179,35 +179,3 @@ def ask_list(label, check):
 
 def ask_yes(label):
     return ask(f"{label} (y/N)").lower() in ("y", "yes")
-
-
-def pick(title, options):
-    """A menu driven by the arrow keys; returns the chosen option."""
-    import termios
-    import tty
-
-    keyboard = sys.stdin.fileno()
-    before = termios.tcgetattr(keyboard)
-    index = 0
-    print(paint(title, BOLD), paint("(↑/↓ then Enter, q to cancel)", DIM))
-    try:
-        tty.setcbreak(keyboard)
-        while True:
-            for position, option in enumerate(options):
-                row = f"  {option}"
-                if position == index:
-                    row = paint(f"❯ {option}", BOLD, GREEN)
-                sys.stdout.write(f"\r\033[K{row}\n")
-            sys.stdout.flush()
-            key = os.read(keyboard, 3)
-            if key in (b"\r", b"\n"):
-                return options[index]
-            if key in (b"q", b"\x1b", b"\x03"):
-                raise KeyboardInterrupt
-            if key in (b"\x1b[A", b"k"):
-                index = (index - 1) % len(options)
-            elif key in (b"\x1b[B", b"j"):
-                index = (index + 1) % len(options)
-            sys.stdout.write(f"\033[{len(options)}A")
-    finally:
-        termios.tcsetattr(keyboard, termios.TCSADRAIN, before)

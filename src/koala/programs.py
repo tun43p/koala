@@ -9,7 +9,6 @@ from pathlib import Path
 
 from koala.scope import Program, ScopeError
 from koala.ui import BOLD, DIM, GREEN, RED, YELLOW, ask, interactive, paint, switch
-from koala.ui import pick as menu
 
 DATA = Path(os.environ.get("KOALA_DATA", "/data"))
 
@@ -58,18 +57,6 @@ def programs(*_):
         switches += f"  AI {switch(program.ai_allowed)}"
         scope = f"{len(program.include)} in scope, {len(program.exclude)} excluded"
         print(f"{paint(name, BOLD)}  {switches}  {paint(scope, DIM)}")
-
-
-def pick(answer):
-    """Lets a person choose a program; the launcher reads the answer file back."""
-    names = [name for name, _, _ in visible()]
-    if not interactive():
-        raise ScopeError("give a program, see: koala list")
-    if not names:
-        raise ScopeError("no program yet, run: koala new <program>")
-    if not re.fullmatch(r"\.pick-\d+", answer):
-        raise ScopeError("pick is run by the launcher")
-    (DATA / answer).write_text(menu("Which program?", names))
 
 
 def info(args):
@@ -127,8 +114,6 @@ def files(args, kind):
     directory.mkdir(exist_ok=True)
     mode = getattr(args, "mode", None)
     names = sorted(path.name for path in directory.iterdir())
-    if args.file is None and not mode and names and interactive():
-        args.file = menu(f"Which file in {kind}?", names)
     if args.file is None and not mode:
         if not names:
             print(paint(f"nothing in {kind} yet", DIM), file=sys.stderr)

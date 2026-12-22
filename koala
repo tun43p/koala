@@ -15,11 +15,13 @@ stdin=false
 tty=false
 link=$HOME/.local/bin/koala
 image=localhost/koala
+# Where Homebrew's zsh looks for completions.
+completion=${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions/_koala
 color=
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   color=1
 fi
-# At a terminal koala may ask or show a menu; anywhere else it never does.
+# At a terminal koala may ask questions; anywhere else it never does.
 if [ -t 0 ] && [ -t 1 ]; then
   stdin=true
   tty=true
@@ -101,24 +103,6 @@ proxy_up() {
   done
 }
 
-# Without a program, at a terminal: choose it from a menu.
-case $command in
-info | check | assets | services | notes | runs | remove | recon | crawl | fuzz | http | proxy)
-  case $program in
-  '' | *[!a-z0-9-]*)
-    if [ "$tty" = true ]; then
-      # A new file name each time: the machine caches what the host deletes.
-      run none pick ".pick-$$"
-      program=$(cat "$data/.pick-$$")
-      rm -f "$data/.pick-$$"
-      shift
-      set -- "$command" "$program" "$@"
-    fi
-    ;;
-  esac
-  ;;
-esac
-
 case $command in
 build) exec podman build -t "$image" "$here" ;;
 install)
@@ -126,6 +110,12 @@ install)
   mkdir -p "$(dirname "$link")"
   [ "$(readlink "$link" 2>/dev/null)" = "$here/koala" ] || ln -s "$here/koala" "$link"
   say "1;32" "✔ koala is installed: $link"
+  if [ -w "$(dirname "$completion")" ]; then
+    ln -sf "$here/completions/_koala" "$completion"
+    say "1;32" "✔ zsh completion: $completion (open a new shell)"
+  else
+    say "2" "zsh completion: add $here/completions to your fpath"
+  fi
   ;;
 stop) proxy_down ;;
 uninstall)
@@ -136,7 +126,9 @@ uninstall)
   done
   ! podman volume exists koala-ca || podman volume rm koala-ca >/dev/null
   [ "$(readlink "$link" 2>/dev/null)" != "$here/koala" ] || rm "$link"
-  say "1;32" "✔ koala is uninstalled: image, networks, volume and link are removed."
+  [ "$(readlink "$completion" 2>/dev/null)" != "$here/completions/_koala" ] ||
+    rm "$completion"
+  say "1;32" "✔ koala is uninstalled: image, networks, volume and links are removed."
   say "1;33" "Program data is NOT deleted, it is still in $data"
   ;;
 proxy)
@@ -165,6 +157,18 @@ remove)
   run none "$@"
   # A proxy left on a deleted sheet would only refuse everything.
   [ "$(serving)" != "$program" ] || proxy_down
+  ;;
+edit)
+  # The editor is yours and runs on the host, on the note itself.
+  [ "$tty" = true ] && [ -z "${CLAUDECODE:-}" ] ||
+    die "koala edit opens your editor, run it in a terminal"
+  run none gate "$program"
+  case ${3:-} in
+  */* | .*) die "give a file name, see: koala notes $program" ;;
+  esac
+  mkdir -p "$data/$program/notes"
+  # shellcheck disable=SC2086 # EDITOR may carry options
+  exec ${EDITOR:-vi} "$data/$program/notes/${3:-}"
   ;;
 info)
   run none "$@"

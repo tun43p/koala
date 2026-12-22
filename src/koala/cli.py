@@ -5,14 +5,14 @@ import subprocess
 import sys
 import tomllib
 
-from koala.programs import check, gate, info, notes, pick, programs, remove, runs
+from koala.programs import check, gate, info, notes, programs, remove, runs
 from koala.scope import ScopeError
 from koala.sheet import assets, new, services
 from koala.tools import crawl, fuzz, http, probe, subs
 from koala.ui import BOLD, RED, paint, usage
 
 # Commands that take no program.
-BARE = {"list": programs, "pick": pick}
+BARE = {"list": programs}
 
 
 def parse():
