@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from koala.cli import sheet
 from koala.scope import Program, ScopeError
+from koala.sheet import sheet
 
 SHEET = """
 in_scope = ["*.example.com", "api.other.io/v1", "dev.other.io:8443"]
@@ -90,6 +90,41 @@ class Scope(unittest.TestCase):
         self.assertFalse(locked.automation_allowed)
         self.assertFalse(locked.ai_allowed)
         self.assertFalse(locked.in_scope("https://app.example.com/"))
+
+    def test_assets(self):
+        sheet = program(
+            'in_scope = ["app.example.com/challenge"]\n'
+            'out_of_scope = ["app.example.com/static/private"]\n'
+            'assets = ["app.example.com/static", "cdn.example.net"]\n'
+            'services = ["app.example.com/api/login", "sso.example.org"]\n'
+        )
+        for url in (
+            "https://app.example.com/static/app.js",
+            "https://cdn.example.net/font.woff2",
+        ):
+            self.assertEqual(sheet.passes("GET", url), "asset", url)
+            self.assertIsNone(sheet.passes("POST", url), url)
+            self.assertFalse(sheet.in_scope(url), url)
+        for url in (
+            "https://app.example.com/api/login",
+            "https://sso.example.org/token",
+        ):
+            self.assertEqual(sheet.passes("POST", url), "service", url)
+            self.assertFalse(sheet.in_scope(url), url)
+        challenge = "https://app.example.com/challenge/1"
+        self.assertEqual(sheet.passes("POST", challenge), "scope")
+        for url in (
+            "https://app.example.com/static/private/x",
+            "https://app.example.com/%73tatic/PRIVATE/x",
+            "https://app.example.com/staticx",
+            "https://app.example.com/api",
+            "https://app.example.com/api/loginx",
+            "https://evilcdn.example.net/",
+        ):
+            self.assertIsNone(sheet.passes("GET", url), url)
+        self.assertTrue(sheet.host_in_scope("cdn.example.net", 443))
+        self.assertTrue(sheet.host_in_scope("sso.example.org", 443))
+        self.assertFalse(sheet.host_in_scope("other.example.net", 443))
 
     def test_sheet_round_trip(self):
         values = {

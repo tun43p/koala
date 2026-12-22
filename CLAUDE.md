@@ -28,10 +28,13 @@ ethical points, up to a ban.
   `./koala notes <program>` for notes and findings.
 - Notes are shared with the user. Add with `--append`; use `--write` only on a
   file you created or when the user asks, since it replaces the content.
-- Never edit a `program.toml`. Scope, exclusions, rate, headers,
-  `automation_allowed` and `ai_allowed` are the user's decisions. `koala new`
-  only asks its questions to a person at a terminal; run by you, it creates a
-  locked, empty sheet for the user to fill in.
+- Never edit a `program.toml`. Scope, exclusions, assets, services, rate,
+  headers, `automation_allowed` and `ai_allowed` are the user's decisions.
+  `koala new` only asks its questions to a person at a terminal; run by you, it
+  creates a locked, empty sheet for the user to fill in. `koala assets` and
+  `koala services` only list candidates for you; the user picks, and only the
+  user can `koala remove`. An asset or a service is never a target: do not test
+  it, and through Burp send a service nothing but what the page itself sends.
 - Private programs are confidential, their existence included. Never put a
   program name, a target or a finding in a commit, an issue, a web search, a
   memory or any other service.

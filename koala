@@ -19,6 +19,11 @@ color=
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   color=1
 fi
+# At a terminal koala may ask or show a menu; anywhere else it never does.
+if [ -t 0 ] && [ -t 1 ]; then
+  stdin=true
+  tty=true
+fi
 
 # say <ansi codes> <message>
 say() {
@@ -52,13 +57,26 @@ run() {
     -e SSL_CERT_FILE="$ca" -e CURL_CA_BUNDLE="$ca" "$image" "$@"
 }
 
+# The program the running proxy serves, or nothing.
+serving() {
+  [ -z "$(podman ps -q --filter name='^koala-proxy$')" ] ||
+    podman inspect koala-proxy \
+      --format '{{index .Config.Labels "koala.program"}}'
+}
+
+proxy_down() {
+  current=$(serving)
+  podman rm -f -i koala-proxy >/dev/null
+  if [ -n "$current" ]; then
+    say "1;32" "✔ scope proxy for $current stopped"
+  else
+    say "2" "no scope proxy was running"
+  fi
+}
+
 proxy_up() {
   run none gate "$program"
-  current=
-  if [ -n "$(podman ps -q --filter name='^koala-proxy$')" ]; then
-    current=$(podman inspect koala-proxy \
-      --format '{{index .Config.Labels "koala.program"}}')
-  fi
+  current=$(serving)
   [ "$current" = "$program" ] && return
   [ -z "$current" ] || die "the proxy serves another program, run: koala stop"
   podman rm -f -i koala-proxy >/dev/null
@@ -83,6 +101,23 @@ proxy_up() {
   done
 }
 
+# Without a program, at a terminal: choose it from a menu.
+case $command in
+info | check | assets | services | notes | runs | remove | recon | crawl | fuzz | http | proxy)
+  case $program in
+  '' | *[!a-z0-9-]*)
+    if [ "$tty" = true ]; then
+      run none pick
+      program=$(cat "$data/.pick")
+      rm -f "$data/.pick"
+      shift
+      set -- "$command" "$program" "$@"
+    fi
+    ;;
+  esac
+  ;;
+esac
+
 case $command in
 build) exec podman build -t "$image" "$here" ;;
 install)
@@ -91,7 +126,7 @@ install)
   [ "$(readlink "$link" 2>/dev/null)" = "$here/koala" ] || ln -s "$here/koala" "$link"
   say "1;32" "✔ koala is installed: $link"
   ;;
-stop) podman rm -f -i koala-proxy >/dev/null ;;
+stop) proxy_down ;;
 uninstall)
   podman rm -f -i koala-proxy >/dev/null
   podman rmi -f -i "$image" >/dev/null
@@ -125,13 +160,18 @@ notes)
   stdin=true
   run none "$@"
   ;;
-new)
-  # At a terminal, koala asks for the sheet; anywhere else it stays locked.
-  if [ -t 0 ] && [ -t 1 ]; then
-    stdin=true
-    tty=true
-  fi
+remove)
   run none "$@"
+  # A proxy left on a deleted sheet would only refuse everything.
+  [ "$(serving)" != "$program" ] || proxy_down
+  ;;
+info)
+  run none "$@"
+  if [ "$(serving)" = "$program" ]; then
+    say "32" "  proxy running: http://127.0.0.1:$port"
+  else
+    say "2" "  proxy stopped"
+  fi
   ;;
 *) run none "$@" ;;
 esac

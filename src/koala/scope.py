@@ -12,6 +12,8 @@ KEYS = {
     "ai_allowed",
     "in_scope",
     "out_of_scope",
+    "assets",
+    "services",
     "rate",
     "headers",
 }
@@ -50,6 +52,7 @@ def parse(value):
 
 class Rule:
     def __init__(self, entry):
+        self.entry = entry
         self.host, self.port, path = parse(entry)
         self.path = path.rstrip("*").rstrip("/")
         self.wildcard = self.host.startswith("*.")
@@ -88,9 +91,11 @@ class Program:
             )
         self.automation_allowed = config.get("automation_allowed") is True
         self.ai_allowed = config.get("ai_allowed") is True
-        self.entries = config.get("in_scope", [])
-        self.include = [Rule(entry) for entry in self.entries]
+        self.url = config.get("url", "")
+        self.include = [Rule(entry) for entry in config.get("in_scope", [])]
         self.exclude = [Rule(entry) for entry in config.get("out_of_scope", [])]
+        self.assets = [Rule(entry) for entry in config.get("assets", [])]
+        self.services = [Rule(entry) for entry in config.get("services", [])]
         self.rate = config.get("rate", 2)
         self.headers = dict(self.header(line) for line in config.get("headers", []))
         if type(self.rate) is not int or self.rate < 1:
@@ -104,18 +109,35 @@ class Program:
         return name.strip(), value.strip()
 
     def in_scope(self, value):
+        return self.allowed(value, self.include)
+
+    def allowed(self, value, rules):
         try:
             target = parse(value)
         except ScopeError:
             return False
-        return any(rule.matches(target) for rule in self.include) and not any(
+        return any(rule.matches(target) for rule in rules) and not any(
             rule.matches(target, exclusion=True) for rule in self.exclude
         )
 
+    def passes(self, method, value):
+        """The list that lets a request through the proxy, if any.
+
+        Assets and services are what in-scope pages need: never targets.
+        """
+        if self.in_scope(value):
+            return "scope"
+        if self.allowed(value, self.services):
+            return "service"
+        if method in ("GET", "HEAD") and self.allowed(value, self.assets):
+            return "asset"
+        return None
+
     def host_in_scope(self, host, port):
-        """Whether some path on host:port may be in scope (for CONNECT)."""
+        """Whether some path on host:port may be reached (for CONNECT)."""
         host = host.rstrip(".").lower()
-        return any(rule.host_matches(host, port) for rule in self.include) and not any(
+        rules = self.include + self.assets + self.services
+        return any(rule.host_matches(host, port) for rule in rules) and not any(
             not rule.path and rule.host_matches(host, port, exclusion=True)
             for rule in self.exclude
         )

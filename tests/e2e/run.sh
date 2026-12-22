@@ -22,6 +22,8 @@ automation_allowed = true
 ai_allowed = true
 in_scope = ["app.koala.test"]
 out_of_scope = ["app.koala.test/billing"]
+assets = ["evil.koala.test/static"]
+services = ["evil.koala.test/service"]
 rate = 2
 headers = ["X-Bug-Bounty: koala-e2e"]
 SHEET
@@ -68,6 +70,19 @@ for url in http://evil.koala.test/raw https://evil.koala.test/raw \
   https://app.koala.test/BILLING http://app.koala.test:8080/; do
   raw --path-as-is --proxy http://koala-proxy:8080 "$url"
 done
+echo "--- an asset: read (200), never written to (403), never in scope"
+raw --proxy http://koala-proxy:8080 https://evil.koala.test/static/app.js
+raw --proxy http://koala-proxy:8080 -X POST http://evil.koala.test/static/app.js
+./koala check demo https://evil.koala.test/static/app.js && exit 1
+./koala assets demo
+echo "--- a service: any method (200), never in scope, never a tool's target"
+raw --proxy http://koala-proxy:8080 -X POST http://evil.koala.test/service/login
+./koala check demo http://evil.koala.test/service/login && exit 1
+./koala http demo http://evil.koala.test/service/login && exit 1
+./koala services demo
+./koala info demo
+echo "--- let through without being in scope, marked in the log"
+./koala runs demo proxy.jsonl | grep '"via"'
 echo "--- without the proxy, expecting 000 (no way out)"
 raw http://app.koala.test/direct
 raw http://1.1.1.1/

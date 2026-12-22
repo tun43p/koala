@@ -41,6 +41,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(200, b"ok " + self.path.encode())
 
+    do_POST = do_GET
+
     def reply(self, status, body, location=None):
         self.send_response(status)
         if location:

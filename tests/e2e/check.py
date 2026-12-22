@@ -17,7 +17,10 @@ for request in requests:
         f"{'https' if request['tls'] else 'http':5}  {request['host']}{request['path']}"
     )
     path = parse("http://x" + request["path"].split("?")[0])[2]
-    if request["host"] != "app.koala.test":
+    needed = request["host"] == "evil.koala.test" and path.startswith(
+        ("/static/", "/service/")
+    )
+    if request["host"] != "app.koala.test" and not needed:
         failures.append(f"out-of-scope host reached: {request['host']}")
     if path == "/billing" or path.startswith("/billing/"):
         failures.append(f"excluded path reached: {request['path']}")
@@ -27,7 +30,15 @@ for request in requests:
         failures.append(f"rate exceeded before {request['path']}: {gap:.2f}s")
 
 paths = {request["path"] for request in requests}
-for expected in ("/", "/a", "/b", "/hidden", "/redirect-out"):
+for expected in (
+    "/",
+    "/a",
+    "/b",
+    "/hidden",
+    "/redirect-out",
+    "/static/app.js",
+    "/service/login",
+):
     if expected not in paths:
         failures.append(f"expected request never arrived: {expected}")
 if not any(request["tls"] for request in requests):
