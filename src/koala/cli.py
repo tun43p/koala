@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -15,6 +16,141 @@ from koala.scope import WEB_PORTS, Program, ScopeError
 DATA = Path(os.environ.get("KOALA_DATA", "/data"))
 PROXY = "http://koala-proxy:8080"
 WORDLIST = "/wordlist"
+
+# The launcher sets KOALA_COLOR when its own output is a terminal.
+COLOR = bool(os.environ.get("KOALA_COLOR"))
+BOLD, DIM, RED, GREEN, YELLOW, CYAN = 1, 2, 31, 32, 33, 36
+
+FACE = r"""
+   .-'''-.           .-'''-.
+  /  .-.  \.-'''''-./  .-.  \
+ |  (   )  '       '  (   )  |
+  \  '-'               '-'  /
+   '-.     (o)   (o)     .-'
+      |       ___       |
+      |      (###)      |
+       \      '-'      /
+        '-.  \___/  .-'
+           '-------'
+"""
+WORD = r"""
+ _               _
+| | _____   __ _| | __ _
+| |/ / _ \ / _` | |/ _` |
+|   < (_) | (_| | | (_| |
+|_|\_\___/ \__,_|_|\__,_|
+"""
+# 256-colour codes: fur, ears and nose, then the wordmark from light to deep.
+GREY, PINK, WHITE = "38;5;250", "38;5;211", "1;97"
+SHADES = (158, 121, 120, 114, 78)
+EYE_ROW = 4
+HELP = (
+    (
+        "Program",
+        (
+            ("new <program>", "create the program sheet, all switches off"),
+            ("check <program> <target>", "tell whether a target is in scope"),
+            ("notes <program> [file]", "list notes and findings, or print one"),
+            (
+                "notes <program> <file> --append",
+                "add stdin to a note (--write replaces)",
+            ),
+            ("runs <program> [file]", "list saved results, or print one"),
+        ),
+    ),
+    (
+        "Hunt, through the scope proxy",
+        (
+            ("recon <program>", "passive subdomains, scope filter, probe"),
+            ("crawl <program> <url> [--depth N]", "crawl an application with katana"),
+            (
+                "fuzz <program> <url> <wordlist>",
+                "look for paths with ffuf (FUZZ keyword)",
+            ),
+            ("http <program> <url> [curl options]", "send one request with curl"),
+            ("proxy <program>", "start the proxy, e.g. as Burp's upstream"),
+            ("stop", "stop the proxy"),
+        ),
+    ),
+    (
+        "Setup",
+        (
+            ("install", "build the image, link ~/.local/bin/koala"),
+            ("build", "rebuild the image after a code change"),
+            ("uninstall", "remove koala from Podman, keep the data"),
+            ("help", "show this help"),
+        ),
+    ),
+)
+
+
+def paint(text, *codes):
+    if not COLOR:
+        return str(text)
+    return f"\033[{';'.join(map(str, codes))}m{text}\033[0m"
+
+
+def status(code):
+    """An HTTP status, coloured by class."""
+    color = {2: GREEN, 3: CYAN, 4: YELLOW, 5: RED}.get(int(code or 0) // 100, DIM)
+    return paint(code, BOLD, color)
+
+
+def face(eyes="o"):
+    """The koala, one string per row, padded so that text can follow it."""
+    rows = []
+    for row in FACE.strip("\n").replace("(o)", f"({eyes})").splitlines():
+        row = row.ljust(34)
+        if COLOR:
+            row = re.sub(
+                r"\((?:   |###|[o-])\)",
+                lambda token: (
+                    f"\033[0;{PINK if len(token[0]) == 5 else WHITE}m{token[0]}"
+                    f"\033[0;{GREY}m"
+                ),
+                row,
+            )
+            row = f"\033[{GREY}m{row}\033[0m"
+        rows.append(row)
+    return rows
+
+
+def banner():
+    project = Path(__file__).parents[2] / "pyproject.toml"
+    version = tomllib.loads(project.read_text())["project"]["version"]
+    word = WORD.strip("\n").splitlines()
+    for index, row in enumerate(face()):
+        if 2 <= index < 7:
+            row += paint(word[index - 2], BOLD, f"38;5;{SHADES[index - 2]}")
+        elif index == 8:
+            row += f"scope-bound bug bounty toolbox, v{version}"
+        print(row if COLOR else row.rstrip())
+    if not COLOR:
+        return
+    # Two blinks: redraw the eye row in place, then come back below the koala.
+    up = len(face()) - EYE_ROW
+    for eyes in "-o-o":
+        time.sleep(0.15)
+        sys.stdout.write(f"\033[{up}A\r{face(eyes)[EYE_ROW]}\033[{up}B\r")
+        sys.stdout.flush()
+
+
+def usage():
+    banner()
+    width = max(len(command) for _, commands in HELP for command, _ in commands)
+    for title, commands in HELP:
+        print("\n" + paint(title.upper(), BOLD))
+        for command, text in commands:
+            name, _, arguments = command.partition(" ")
+            pad = " " * (width - len(command))
+            print(f"  {paint(name, BOLD, GREEN)} {paint(arguments, CYAN)}{pad}  {text}")
+    print()
+    for line in (
+        "Every request is checked against the scope and logged in runs/proxy.jsonl.",
+        "Program data: ~/.local/share/koala/<program>/ (program.toml, runs/, notes/)",
+    ):
+        print(paint(line, DIM))
+
 
 TEMPLATE = """\
 # Copy the rules from the program page. Unknown keys are rejected.
@@ -72,8 +208,12 @@ def output(name, kind):
     return runs / f"{stamp}-{kind}"
 
 
+def saved(out):
+    print(paint(f"saved: {out.name}", DIM))
+
+
 def run(command, **options):
-    print("+", " ".join(command), file=sys.stderr)
+    print(paint("+ " + " ".join(command), DIM), file=sys.stderr)
     return subprocess.run(
         command, check=True, text=True, stdin=subprocess.DEVNULL, **options
     )
@@ -86,7 +226,8 @@ def new(args):
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(TEMPLATE)
     (file.parent / "notes").mkdir(exist_ok=True)
-    print(f"created {args.program}/program.toml, fill it in before anything else")
+    print(paint(f"✔ created {args.program}/program.toml", BOLD, GREEN))
+    print("fill it in before anything else, both switches are off")
 
 
 def gate(args):
@@ -95,7 +236,9 @@ def gate(args):
 
 def check(args):
     ok = load(args.program).in_scope(args.target)
-    print("in scope" if ok else "OUT OF SCOPE")
+    print(
+        paint("✔ in scope", BOLD, GREEN) if ok else paint("✘ OUT OF SCOPE", BOLD, RED)
+    )
     return 0 if ok else 1
 
 
@@ -114,7 +257,8 @@ def subs(args):
         port = "" if rule.port in WEB_PORTS else f":{rule.port}"
         targets.update(host + port + rule.path for host in found)
     kept = sorted(target for target in targets if program.in_scope(target))
-    print(f"{len(kept)} target(s) in scope, {len(targets) - len(kept)} dropped")
+    dropped = paint(f"{len(targets) - len(kept)} dropped", DIM)
+    print(f"{paint(len(kept), BOLD, GREEN)} target(s) in scope, {dropped}")
     output(args.program, "targets.txt").write_text("".join(f"{t}\n" for t in kept))
 
 
@@ -132,8 +276,9 @@ def probe(args):
     )
     for line in out.read_text().splitlines():
         host = json.loads(line)
-        print(host.get("status_code"), host.get("url"), host.get("title", ""))
-    print(f"saved: {out.name}")
+        title = paint(host.get("title", ""), DIM)
+        print(status(host.get("status_code")), paint(host.get("url"), BOLD), title)
+    saved(out)
 
 
 def crawl(args):
@@ -150,7 +295,8 @@ def crawl(args):
     # katana also lists links the proxy refused: keep what is in scope.
     urls = [u for u in out.read_text().splitlines() if program.in_scope(u)]
     out.write_text("".join(f"{url}\n" for url in urls))
-    print(*urls, f"saved: {out.name}", sep="\n")
+    print(*urls, sep="\n")
+    saved(out)
 
 
 def fuzz(args):
@@ -171,8 +317,8 @@ def fuzz(args):
         stdout=subprocess.DEVNULL,
     )
     for hit in json.loads(out.read_text())["results"]:
-        print(hit["status"], hit["length"], hit["url"])
-    print(f"saved: {out.name}")
+        print(status(hit["status"]), paint(f"{hit['length']:>7}", DIM), hit["url"])
+    saved(out)
 
 
 def http(args):
@@ -208,33 +354,25 @@ def notes(args):
     files(args, "notes")
 
 
-def launcher(args):
-    raise ScopeError("this command is handled by the koala launcher script")
-
-
 def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("help", "-h", "--help"):
+        return usage()
     parser = argparse.ArgumentParser(prog="koala", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
-    for name, function, text, extra in (
-        ("new", new, "create a program sheet", []),
-        ("check", check, "tell whether a target is in scope", ["target"]),
-        ("recon", launcher, "passive subdomains, scope filter, HTTP probe", []),
-        ("crawl", crawl, "crawl an application", ["url"]),
-        ("fuzz", fuzz, "look for paths with a wordlist", ["url", "wordlist"]),
-        ("http", http, "send one request with curl", ["url"]),
-        ("runs", runs, "list saved results, or print one", []),
-        ("notes", notes, "list notes, print one, or write one from stdin", []),
-        ("proxy", launcher, "start the scope proxy, e.g. as Burp upstream", []),
-        ("stop", launcher, "stop the scope proxy", []),
-        ("install", launcher, "build the image and link koala in ~/.local/bin", []),
-        ("uninstall", launcher, "remove koala from Podman, keep program data", []),
-        ("gate", gate, None, []),
-        ("subs", subs, None, []),
-        ("probe", probe, None, []),
+    for function, extra in (
+        (new, []),
+        (check, ["target"]),
+        (crawl, ["url"]),
+        (fuzz, ["url", "wordlist"]),
+        (http, ["url"]),
+        (runs, []),
+        (notes, []),
+        (gate, []),
+        (subs, []),
+        (probe, []),
     ):
-        sub = commands.add_parser(name, **({"help": text} if text else {}))
-        if name not in ("stop", "install", "uninstall"):
-            sub.add_argument("program")
+        sub = commands.add_parser(function.__name__)
+        sub.add_argument("program")
         for argument in extra:
             sub.add_argument(argument)
         sub.set_defaults(function=function)
@@ -246,6 +384,10 @@ def main():
             mode = sub.add_mutually_exclusive_group()
             mode.add_argument("--write", dest="mode", action="store_const", const="w")
             mode.add_argument("--append", dest="mode", action="store_const", const="a")
+    if sys.argv[1] not in commands.choices:
+        unknown = f"unknown command {sys.argv[1]!r}, see: koala help"
+        print(paint("koala:", BOLD, RED), unknown, file=sys.stderr)
+        return 2
     args, rest = parser.parse_known_args()
     if rest and args.function is not http:
         parser.error(f"unrecognized arguments: {' '.join(rest)}")
@@ -253,10 +395,11 @@ def main():
     try:
         return args.function(args) or 0
     except (ScopeError, tomllib.TOMLDecodeError, OSError) as error:
-        print(f"koala: {error}", file=sys.stderr)
+        print(paint("koala:", BOLD, RED), error, file=sys.stderr)
         return 2
     except subprocess.CalledProcessError as error:
-        print(f"koala: {error.cmd[0]} failed ({error.returncode})", file=sys.stderr)
+        failure = f"{error.cmd[0]} failed ({error.returncode})"
+        print(paint("koala:", BOLD, RED), failure, file=sys.stderr)
         return 1
 
 

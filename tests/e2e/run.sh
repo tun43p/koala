@@ -32,13 +32,13 @@ printf 'a\nhidden\nnope\nbilling\n%%62illing\n/billing\n' >"$KOALA_DATA/words.tx
 podman network exists koala-egress || podman network create koala-egress >/dev/null
 podman run -d --name koala-e2e-target --network koala-egress \
   --network-alias app.koala.test --network-alias evil.koala.test \
-  -v "$PWD/tests/e2e/target.py:/target.py:ro" --entrypoint python koala \
+  -v "$PWD/tests/e2e/target.py:/target.py:ro" --entrypoint python localhost/koala \
   /target.py >/dev/null
 
 # raw <curl arguments>: a tool that ignores koala's own checks.
 raw() {
   podman run --rm --network koala-internal -v koala-ca:/ca:ro \
-    --entrypoint curl koala -s -o /dev/null -w '%{http_code} %{url}\n' \
+    --entrypoint curl localhost/koala -s -o /dev/null -w '%{http_code} %{url}\n' \
     --max-time 5 --cacert /ca/mitmproxy-ca-cert.pem "$@" || true
 }
 
@@ -77,4 +77,4 @@ echo "--- refused by the proxy"
 
 echo "--- requests received by the target"
 podman logs koala-e2e-target 2>/dev/null | podman run --rm -i --network none \
-  -v "$PWD/tests/e2e/check.py:/check.py:ro" --entrypoint python koala /check.py
+  -v "$PWD/tests/e2e/check.py:/check.py:ro" --entrypoint python localhost/koala /check.py

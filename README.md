@@ -57,12 +57,15 @@ koala notes acme idor.md --append < draft.md    # or --write to replace it
 koala proxy acme                                # start the proxy for Burp
 koala stop                                      # stop the proxy
 koala uninstall                                 # remove koala from Podman
+koala help                                      # every command, in colours
 ```
 
 Program data lives in `~/.local/share/koala/<program>/`, outside this public
 repository: even the existence of a private program is confidential. It holds
 `program.toml`, `runs/` (tool results and the proxy log) and `notes/` (your
 notes and findings, plain files you can edit directly).
+
+Output is coloured in a terminal and plain when piped or when `NO_COLOR` is set.
 
 `koala uninstall` removes the image, the networks, the certificate volume and
 the link in `~/.local/bin`. It never deletes program data: remove
