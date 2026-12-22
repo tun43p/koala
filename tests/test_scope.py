@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from koala.cli import TEMPLATE
+from koala.cli import sheet
 from koala.scope import Program, ScopeError
 
 SHEET = """
@@ -50,11 +50,11 @@ TRICKY = [
 ]
 
 
-def program(sheet):
+def program(text):
     # A temporary folder: tests never touch the real program data.
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "program.toml"
-        file.write_text(sheet)
+        file.write_text(text)
         return Program(file)
 
 
@@ -86,16 +86,33 @@ class Scope(unittest.TestCase):
                 self.assertEqual(self.program.host_in_scope(host, port), expected)
 
     def test_template_is_locked(self):
-        locked = program(TEMPLATE)
+        locked = program(sheet())
         self.assertFalse(locked.automation_allowed)
         self.assertFalse(locked.ai_allowed)
         self.assertFalse(locked.in_scope("https://app.example.com/"))
+
+    def test_sheet_round_trip(self):
+        values = {
+            "url": 'https://example.com/program "x"',
+            "automation_allowed": True,
+            "in_scope": ["*.example.com"],
+            "out_of_scope": ["app.example.com/billing"],
+            "rate": 5,
+            "headers": ["User-Agent: ywh-me"],
+        }
+        written = program(sheet(**values))
+        self.assertTrue(written.automation_allowed)
+        self.assertFalse(written.ai_allowed)
+        self.assertEqual(written.rate, 5)
+        self.assertEqual(written.headers, {"User-Agent": "ywh-me"})
+        self.assertTrue(written.in_scope("https://app.example.com/"))
+        self.assertFalse(written.in_scope("https://app.example.com/billing"))
 
     def test_flags_must_be_true(self):
         self.assertFalse(program('automation_allowed = "yes"').automation_allowed)
 
     def test_invalid_sheets(self):
-        for sheet in (
+        for text in (
             'out_scope = ["admin.example.com"]',
             'in_scope = ["*.*.example.com"]',
             'in_scope = ["example.com/a*b"]',
@@ -103,8 +120,8 @@ class Scope(unittest.TestCase):
             "rate = 1.5",
             'headers = ["no colon"]',
         ):
-            with self.subTest(sheet), self.assertRaises(ScopeError):
-                program(sheet)
+            with self.subTest(text), self.assertRaises(ScopeError):
+                program(text)
 
 
 if __name__ == "__main__":

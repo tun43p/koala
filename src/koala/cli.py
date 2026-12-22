@@ -11,7 +11,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from koala.scope import WEB_PORTS, Program, ScopeError
+from koala.scope import WEB_PORTS, Program, Rule, ScopeError
 
 DATA = Path(os.environ.get("KOALA_DATA", "/data"))
 PROXY = "http://koala-proxy:8080"
@@ -45,7 +45,8 @@ HELP = (
     (
         "Program",
         (
-            ("new <program>", "create the program sheet, all switches off"),
+            ("new <program>", "create the program sheet, step by step"),
+            ("list", "list your program sheets"),
             ("check <program> <target>", "tell whether a target is in scope"),
             ("notes <program> [file]", "list notes and findings, or print one"),
             (
@@ -150,27 +151,27 @@ def usage():
 
 TEMPLATE = """\
 # Copy the rules from the program page. Unknown keys are rejected.
-url = ""
+url = {url}
 
 # Set to true once you have read the rules AND checked that automated tools
 # are allowed. Back to false as soon as the program closes or changes.
-automation_allowed = false
+automation_allowed = {automation_allowed}
 
 # Set to true once you have checked that the program lets you share its
 # information with a hosted AI assistant.
-ai_allowed = false
+ai_allowed = {ai_allowed}
 
 # "app.example.com", "*.example.com" (not example.com itself),
 # "example.com/api" (that path and below), "example.com:8443".
 # An exclusion always wins over an inclusion.
-in_scope = []
-out_of_scope = []
+in_scope = {in_scope}
+out_of_scope = {out_of_scope}
 
 # Requests per second, enforced by the proxy across all tools.
-rate = 2
+rate = {rate}
 
 # Required User-Agent or header, e.g. ["User-Agent: ywh-xxx"].
-headers = []
+headers = {headers}
 """
 
 
@@ -215,15 +216,115 @@ def run(command, **options):
     )
 
 
+def sheet(**values):
+    """A program sheet as TOML; whatever is not given stays empty or off."""
+    defaults = {
+        "url": "",
+        "automation_allowed": False,
+        "ai_allowed": False,
+        "in_scope": [],
+        "out_of_scope": [],
+        "rate": 2,
+        "headers": [],
+    }
+    # JSON strings, numbers, booleans and lists of strings are valid TOML.
+    fields = {key: json.dumps(value) for key, value in (defaults | values).items()}
+    return TEMPLATE.format(**fields)
+
+
+def ask(label, check=None, default=None):
+    """One answer, asked again until check accepts it."""
+    hint = f" [{default}]" if default is not None else ""
+    while True:
+        answer = input(f"{paint(label, BOLD)}{hint}: ").strip()
+        if not answer and default is not None:
+            return default
+        try:
+            return check(answer) if check and answer else answer
+        except (ScopeError, ValueError) as error:
+            print(paint(f"  ✘ {error}", RED))
+
+
+def ask_list(label, check):
+    """Answers until an empty line; each one is validated as it is typed."""
+    print(paint(label, BOLD), paint("(one per line, empty line to finish)", DIM))
+    answers = []
+    while answer := ask("  +", lambda value: check(value) and value):
+        answers.append(answer)
+    return answers
+
+
+def ask_rate(answer):
+    if not answer.isdigit() or int(answer) < 1:
+        raise ValueError("a whole number, at least 1")
+    return int(answer)
+
+
+def ask_yes(label):
+    return ask(f"{label} (y/N)").lower() in ("y", "yes")
+
+
+def interview():
+    print(paint("Answer from the program page. Enter keeps a default.", DIM))
+    return {
+        "url": ask("Program page URL"),
+        "in_scope": ask_list("In scope, e.g. app.example.com, *.example.com", Rule),
+        "out_of_scope": ask_list("Out of scope, e.g. app.example.com/billing", Rule),
+        "rate": ask("Requests per second", ask_rate, default=2),
+        "headers": ask_list(
+            "Required headers, e.g. User-Agent: ywh-you", Program.header
+        ),
+        "automation_allowed": ask_yes("Do the rules allow automated tools?"),
+        "ai_allowed": ask_yes("Do the rules allow a hosted AI assistant?"),
+    }
+
+
 def new(args):
     file = folder(args.program) / "program.toml"
     if file.exists():
         raise ScopeError(f"already exists: {args.program}/program.toml")
+    # Only a person at a terminal fills the sheet in; an agent gets it locked.
+    interactive = sys.stdin.isatty() and not os.environ.get("KOALA_AGENT")
+    values = interview() if interactive else {}
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(TEMPLATE)
+    file.write_text(sheet(**values))
     (file.parent / "notes").mkdir(exist_ok=True)
+    program = Program(file)
     print(paint(f"✔ created {args.program}/program.toml", BOLD, GREEN))
-    print("fill it in before anything else, both switches are off")
+    if not interactive:
+        print("fill it in before anything else, both switches are off")
+        return
+    for label, on in (
+        ("automated tools", program.automation_allowed),
+        ("AI assistant", program.ai_allowed),
+    ):
+        print(f"  {label}: {paint('on', GREEN) if on else paint('off', YELLOW)}")
+    scope = f"{len(program.include)} in scope, {len(program.exclude)} excluded"
+    print(f"  {scope}, {program.rate} req/s, {len(program.headers)} header(s)")
+
+
+def programs():
+    """Every sheet with its switches; an agent only sees those open to AI."""
+    agent = os.environ.get("KOALA_AGENT")
+    for file in sorted(DATA.glob("*/program.toml")):
+        name = paint(file.parent.name, BOLD)
+        try:
+            program = Program(file)
+        except (ScopeError, tomllib.TOMLDecodeError) as error:
+            if not agent:
+                print(name, paint(f"invalid sheet: {error}", RED))
+            continue
+        if agent and not program.ai_allowed:
+            continue
+        switches = "  ".join(
+            f"{label} {paint('on', GREEN) if on else paint('off', YELLOW)}"
+            for label, on in (
+                ("automation", program.automation_allowed),
+                ("AI", program.ai_allowed),
+            )
+        )
+        scope = f"{len(program.include)} in scope, {len(program.exclude)} excluded"
+        print(f"{name}  {switches}  {paint(scope, DIM)}")
 
 
 def gate(args):
@@ -353,6 +454,8 @@ def notes(args):
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("help", "-h", "--help"):
         return usage()
+    if sys.argv[1] == "list":
+        return programs()
     parser = argparse.ArgumentParser(prog="koala", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     for function, extra in (
@@ -393,6 +496,9 @@ def main():
     except (ScopeError, tomllib.TOMLDecodeError, OSError) as error:
         print(paint("koala:", BOLD, RED), error, file=sys.stderr)
         return 2
+    except (KeyboardInterrupt, EOFError):
+        print(paint("\nkoala:", BOLD, RED), "cancelled", file=sys.stderr)
+        return 130
     except subprocess.CalledProcessError as error:
         failure = f"{error.cmd[0]} failed ({error.returncode})"
         print(paint("koala:", BOLD, RED), failure, file=sys.stderr)

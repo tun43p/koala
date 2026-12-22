@@ -12,6 +12,7 @@ command=${1:-}
 program=${2:-}
 wordlist=/dev/null
 stdin=false
+tty=false
 link=$HOME/.local/bin/koala
 image=localhost/koala
 color=
@@ -43,7 +44,8 @@ run() {
   shift
   ca=
   [ "$network" = koala-internal ] && ca=/ca/mitmproxy-ca-cert.pem
-  podman run --rm --pull=never --interactive="$stdin" --cap-drop=ALL \
+  podman run --rm --pull=never --interactive="$stdin" --tty="$tty" \
+    --cap-drop=ALL \
     --security-opt=no-new-privileges --network "$network" \
     -v "$data:/data" -v koala-ca:/ca:ro -v "$wordlist:/wordlist:ro" \
     -e KOALA_AGENT="${CLAUDECODE:-}" -e KOALA_COLOR="$color" \
@@ -121,6 +123,14 @@ crawl | http)
   ;;
 notes)
   stdin=true
+  run none "$@"
+  ;;
+new)
+  # At a terminal, koala asks for the sheet; anywhere else it stays locked.
+  if [ -t 0 ] && [ -t 1 ]; then
+    stdin=true
+    tty=true
+  fi
   run none "$@"
   ;;
 *) run none "$@" ;;

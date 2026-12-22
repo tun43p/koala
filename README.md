@@ -50,6 +50,7 @@ change to the code, `koala build` rebuilds the image.
 
 ```bash
 koala new acme                                  # create the program sheet
+koala list                                      # your program sheets
 koala check acme https://app.acme.com/login     # in scope or not
 koala recon acme                                # subfinder, scope filter, httpx
 koala crawl acme https://app.acme.com/          # katana
@@ -79,7 +80,10 @@ the link in `~/.local/bin`. It never deletes program data: remove
 
 ## Program sheet
 
-`koala new` creates `program.toml`. Fill it in from the program page.
+In a terminal, `koala new` asks for each field of the sheet, checks every scope
+entry and header as you type it, and writes `program.toml`. You can still edit
+the file afterwards. Run by an AI agent, or without a terminal, it creates the
+sheet empty with both switches off.
 
 ```toml
 automation_allowed = false  # true once the rules allow automated tools

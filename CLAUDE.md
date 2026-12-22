@@ -29,7 +29,9 @@ ethical points, up to a ban.
 - Notes are shared with the user. Add with `--append`; use `--write` only on a
   file you created or when the user asks, since it replaces the content.
 - Never edit a `program.toml`. Scope, exclusions, rate, headers,
-  `automation_allowed` and `ai_allowed` are the user's decisions.
+  `automation_allowed` and `ai_allowed` are the user's decisions. `koala new`
+  only asks its questions to a person at a terminal; run by you, it creates a
+  locked, empty sheet for the user to fill in.
 - Private programs are confidential, their existence included. Never put a
   program name, a target or a finding in a commit, an issue, a web search, a
   memory or any other service.
