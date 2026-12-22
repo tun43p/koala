@@ -41,8 +41,7 @@ HELP = (
             ("list", "list your program sheets"),
             ("info <program>", "show a sheet, its files and its proxy"),
             ("check <program> <target>", "tell whether a target is in scope"),
-            ("assets <program>", "let the browser load what the proxy refused"),
-            ("services <program>", "let the pages call what they depend on"),
+            ("allow <program>", "let the pages reach what the proxy refused"),
             ("edit <program> [file]", "open a note, or the notes folder, in $EDITOR"),
             ("notes <program> [file]", "list notes and findings, or print one"),
             (

@@ -64,8 +64,7 @@ koala notes acme idor.md                        # print one
 koala notes acme idor.md --append < draft.md    # or --write to replace it
 koala proxy acme                                # start the proxy for Burp
 koala info acme                                 # the sheet, files and proxy
-koala assets acme                               # allow what pages must load
-koala services acme                             # allow what pages must call
+koala allow acme                                # let pages reach what they need
 koala stop                                      # stop the proxy
 koala remove acme                               # delete a program's data
 koala uninstall                                 # remove koala from Podman
@@ -99,8 +98,7 @@ automation_allowed = false  # true once the rules allow automated tools
 ai_allowed = false          # true once the rules allow a hosted AI assistant
 in_scope = ["*.acme.com", "api.acme.io/v1", "dev.acme.io:8443"]
 out_of_scope = ["admin.acme.com", "app.acme.com/billing"]
-assets = ["cdn.acme.net/static"]  # files the browser loads, never tested
-services = ["sso.acme.net"]       # what the pages call, never tested
+allowed = ["cdn.acme.net", "sso.acme.net"]  # needed by the pages, never tested
 rate = 2                    # requests per second, all tools together
 headers = ["User-Agent: ywh-yourname"]
 ```
@@ -112,18 +110,19 @@ headers = ["User-Agent: ywh-yourname"]
 - `*.acme.com` matches neither `acme.com` nor `evilacme.com`.
 - Without a port, an inclusion covers 80 and 443 and an exclusion every port.
 - An unknown key is an error: a typo never silently drops an exclusion.
-- `services` are what in-scope pages call to work without being a target: an API
-  outside the scope, a login on another domain, a captcha. The proxy lets every
-  method through and marks them `"via": "service"` in the log. koala cannot tell
-  a page calling a service from you replaying that call: keeping to normal use
-  is on you. `koala services <program>` proposes what the proxy refused, like
-  `koala assets`.
-- `assets` are what a browser must load to render in-scope pages (scripts,
-  fonts, a CDN). The proxy lets them through for `GET` and `HEAD` only, at the
-  same rate and with the same log. They are not in scope: `koala check` still
-  says out of scope, and an exclusion still wins. `koala assets <program>` lists
-  what the proxy refused and, in a terminal, asks which entries to add. Keep
-  them narrow: a `GET` can carry a payload too.
+- `allowed` is what in-scope pages need to work without being a target: their
+  scripts and fonts, an API outside the scope, a login on another domain, a
+  captcha. The proxy lets it through with any method, at the same rate, and
+  marks it `"via": "allowed"` in the log. It is not in scope: `koala check`,
+  `http`, `crawl` and `fuzz` still refuse it, and an exclusion still wins. koala
+  cannot tell a page calling an API from you replaying that call: keeping to
+  normal use is on you.
+- `koala allow <program>` lists what the proxy refused and, in a terminal, asks
+  for each entry: `y`, `N`, or `e` to type a wider or narrower one in its place
+  (`acme.com/api` for `acme.com/api/users/42`). Several refused paths under one
+  folder are proposed as that folder. Keep entries narrow. Sheets that still
+  have `assets` and `services` are read as `allowed`, and rewritten the next
+  time you run `koala allow`.
 
 ## How it works
 

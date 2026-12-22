@@ -5,7 +5,7 @@ import re
 import tomllib
 
 from koala.programs import folder, load
-from koala.scope import WEB_PORTS, Program, Rule, ScopeError, parse
+from koala.scope import LISTS, WEB_PORTS, Program, Rule, ScopeError, parse
 from koala.ui import (
     BOLD,
     DIM,
@@ -37,11 +37,7 @@ ai_allowed = {ai_allowed}
 in_scope = {in_scope}
 out_of_scope = {out_of_scope}
 
-# Not targets, only what the pages need to work. Never test them.
-# assets: files a browser loads (scripts, fonts), GET only: koala assets
-# services: what the pages call (API, login, captcha), any method: koala services
-assets = {assets}
-services = {services}
+{comment}allowed = {allowed}
 
 # Requests per second, enforced by the proxy across all tools.
 rate = {rate}
@@ -49,11 +45,13 @@ rate = {rate}
 # Required User-Agent or header, e.g. ["User-Agent: ywh-xxx"].
 headers = {headers}
 """
-# What each allow list lets through, said to the person who fills it.
-LISTS = {
-    "assets": "An asset can be read (GET) by every tool, and is never a target.",
-    "services": "A service takes any method from every tool, and is never a target.",
-}
+COMMENT = """\
+# Not targets: what the pages need to work (scripts, fonts, an API, a login).
+# Never test them. Pick them with: koala allow <program>
+"""
+# The allowed list and the two it replaced, with the comments above them.
+OLD = r'(?m)^# (?:Not targets|Never test them|assets:|services:|"example\.com/static").*\n'
+LIST = rf"(?ms)^(?:{'|'.join(LISTS)})\s*=\s*\[.*?\]\n"
 
 
 def sheet(**values):
@@ -64,14 +62,13 @@ def sheet(**values):
         "ai_allowed": False,
         "in_scope": [],
         "out_of_scope": [],
-        "assets": [],
-        "services": [],
+        "allowed": [],
         "rate": 2,
         "headers": [],
     }
     # JSON strings, numbers, booleans and lists of strings are valid TOML.
     fields = {key: json.dumps(value) for key, value in (defaults | values).items()}
-    return TEMPLATE.format(**fields)
+    return TEMPLATE.format(comment=COMMENT, **fields)
 
 
 def ask_rate(answer):
@@ -116,73 +113,98 @@ def new(args):
     print(f"  {scope}, {program.rate} req/s, {len(program.headers)} header(s)")
 
 
-def candidates(program, log, key):
+def candidates(program, log):
     """What the proxy refused and would still refuse, as entries with a count."""
-    found = {}
+    paths = {}
     for line in log.read_text().splitlines() if log.exists() else ():
         entry = json.loads(line)
-        method = entry["method"]
         if entry["status"] != "blocked":
-            continue
-        if key == "assets" and method not in ("GET", "HEAD", "CONNECT"):
             continue
         try:
             host, port, path = parse(entry["url"])
         except ScopeError:
             continue
-        if method == "CONNECT":
+        if entry["method"] == "CONNECT":
             if program.host_in_scope(host, port):
                 continue
-        elif path == "/" or program.passes(method, entry["url"]):
+        elif path == "/" or program.passes(entry["url"]):
             continue  # a rule cannot mean the home page alone
-        # A folder of files for an asset, the exact path for a service.
-        depth = 2 if key == "assets" else None
-        name = host if port in WEB_PORTS else f"{host}:{port}"
-        name += "/".join(path.split("/")[:depth]).rstrip("/")
-        if program.allowed(name, [Rule(name)]):  # not excluded
-            found[name] = found.get(name, 0) + 1
+        name = (host if port in WEB_PORTS else f"{host}:{port}") + path.rstrip("/")
+        if program.covers(name, [Rule(name)]):  # not excluded
+            paths[name] = paths.get(name, 0) + 1
+    # Several paths under one first folder are proposed as that folder.
+    folders = {}
+    for name, count in paths.items():
+        folders.setdefault("/".join(name.split("/")[:2]), {})[name] = count
+    found = {}
+    for folder_name, group in folders.items():
+        found[folder_name if len(group) > 1 else next(iter(group))] = sum(
+            group.values()
+        )
     return sorted(found.items(), key=lambda item: -item[1])
 
 
-def allow(args, key):
+def related(entry, name):
+    """An entry typed in place of a proposed one: wider or narrower, not other."""
+    if not (Rule(entry).matches(parse(name)) or Rule(name).matches(parse(entry))):
+        raise ValueError(f"neither covers nor is covered by {name}")
+    return entry
+
+
+def rewrite(text, entries):
+    """The sheet with one allowed list, in place of whatever lists it had."""
+    block = f"{COMMENT}allowed = {json.dumps(entries)}\n"
+    before, found, after = re.sub(OLD, "", text), None, ""
+    if match := re.search(LIST, before):
+        before, found, after = before[: match.start()], match, before[match.end() :]
+    if not found:
+        return f"{before.rstrip()}\n\n{block}"
+    return before + block + re.sub(LIST, "", after)
+
+
+def allow(args):
     """Lists what the proxy refused; only a person adds any of it to the sheet."""
     program = load(args.program)
     file = folder(args.program) / "program.toml"
     text = file.read_text()
-    current = tomllib.loads(text).get(key, [])
-    print(paint(f"{key}:", BOLD), ", ".join(current) or "none")
-    refused = candidates(program, file.parent / "runs" / "proxy.jsonl", key)
-    if not refused:
-        print(f"nothing refused by the proxy could go in {key}")
-        return
+    current = [rule.entry for rule in program.allowed]
+    print(paint("allowed:", BOLD), ", ".join(current) or "none")
+    refused = candidates(program, file.parent / "runs" / "proxy.jsonl")
     asked = interactive()
-    if asked:
-        print(paint(f"{LISTS[key]} Keep it narrow.", DIM))
+    if not refused:
+        print("nothing refused by the proxy is left to allow")
+    elif asked:
+        hint = "Allowed is reachable by every tool, and never a target. Keep it narrow."
+        print(paint(hint, DIM))
     added = []
     for name, count in refused:
+        if any(Rule(entry).matches(parse(name)) for entry in added):
+            continue  # a wider entry typed just before covers it
         wide = "" if "/" in name else paint(" (whole host)", YELLOW)
         label = f"{name}{wide} {paint(f'refused {count}x', DIM)}"
         if not asked:
             print(" ", label)
-        elif ask_yes(f"  {label}  allow"):
+            continue
+        answer = ask(f"  {label}  allow (y/N/e to edit)").lower()
+        if answer in ("e", "edit"):
+            added.append(
+                ask("    entry", lambda entry, name=name: related(entry, name), name)
+            )
+        elif answer in ("y", "yes"):
             added.append(name)
-    if not added:
+    new = rewrite(text, current + added)
+    if not asked or new == text:
         return
-    # Replace the key where it stands, or add it to an older sheet.
-    line = f"{key} = {json.dumps(current + added)}"
-    new, count = re.subn(rf"(?ms)^{key}\s*=\s*\[.*?\]$", lambda _: line, text)
-    file.write_text(new if count else f"{text.rstrip()}\n\n{line}\n")
+    file.write_text(new)
     try:
         Program(file)
     except (ScopeError, tomllib.TOMLDecodeError):
         file.write_text(text)
         raise
-    print(paint(f"✔ {len(added)} added to {key} in the sheet", BOLD, GREEN))
-
-
-def assets(args):
-    allow(args, "assets")
-
-
-def services(args):
-    allow(args, "services")
+    print(
+        paint(
+            f"✔ {len(added)} added, the sheet allows {len(current + added)}",
+            BOLD,
+            GREEN,
+        )
+    )

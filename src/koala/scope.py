@@ -12,11 +12,15 @@ KEYS = {
     "ai_allowed",
     "in_scope",
     "out_of_scope",
-    "assets",
+    "allowed",
+    "assets",  # read as allowed: sheets written before the lists merged
     "services",
     "rate",
     "headers",
 }
+
+
+LISTS = ("allowed", "assets", "services")
 
 
 class ScopeError(Exception):
@@ -94,8 +98,7 @@ class Program:
         self.url = config.get("url", "")
         self.include = [Rule(entry) for entry in config.get("in_scope", [])]
         self.exclude = [Rule(entry) for entry in config.get("out_of_scope", [])]
-        self.assets = [Rule(entry) for entry in config.get("assets", [])]
-        self.services = [Rule(entry) for entry in config.get("services", [])]
+        self.allowed = [Rule(entry) for key in LISTS for entry in config.get(key, [])]
         self.rate = config.get("rate", 2)
         self.headers = dict(self.header(line) for line in config.get("headers", []))
         if type(self.rate) is not int or self.rate < 1:
@@ -109,9 +112,9 @@ class Program:
         return name.strip(), value.strip()
 
     def in_scope(self, value):
-        return self.allowed(value, self.include)
+        return self.covers(value, self.include)
 
-    def allowed(self, value, rules):
+    def covers(self, value, rules):
         try:
             target = parse(value)
         except ScopeError:
@@ -120,23 +123,21 @@ class Program:
             rule.matches(target, exclusion=True) for rule in self.exclude
         )
 
-    def passes(self, method, value):
-        """The list that lets a request through the proxy, if any.
+    def passes(self, value):
+        """Why the proxy lets a request through, if it does.
 
-        Assets and services are what in-scope pages need: never targets.
+        What is allowed is what in-scope pages need to work: never a target.
         """
         if self.in_scope(value):
             return "scope"
-        if self.allowed(value, self.services):
-            return "service"
-        if method in ("GET", "HEAD") and self.allowed(value, self.assets):
-            return "asset"
+        if self.covers(value, self.allowed):
+            return "allowed"
         return None
 
     def host_in_scope(self, host, port):
         """Whether some path on host:port may be reached (for CONNECT)."""
         host = host.rstrip(".").lower()
-        rules = self.include + self.assets + self.services
+        rules = self.include + self.allowed
         return any(rule.host_matches(host, port) for rule in rules) and not any(
             not rule.path and rule.host_matches(host, port, exclusion=True)
             for rule in self.exclude

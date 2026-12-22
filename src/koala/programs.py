@@ -67,8 +67,7 @@ def info(args):
     for title, values in (
         ("in scope", program.include),
         ("out of scope", program.exclude),
-        ("assets (read only, not targets)", program.assets),
-        ("services (any method, not targets)", program.services),
+        ("allowed (what the pages need, not targets)", program.allowed),
         ("headers", [f"{name}: {value}" for name, value in program.headers.items()]),
     ):
         print(paint(f"  {title}", BOLD) + ("" if values else paint(" none", DIM)))

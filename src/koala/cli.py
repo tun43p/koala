@@ -7,7 +7,7 @@ import tomllib
 
 from koala.programs import check, gate, info, notes, programs, remove, runs
 from koala.scope import ScopeError
-from koala.sheet import assets, new, services
+from koala.sheet import allow, new
 from koala.tools import crawl, fuzz, http, probe, subs
 from koala.ui import BOLD, RED, paint, usage
 
@@ -22,8 +22,7 @@ def parse():
         (new, []),
         (info, []),
         (check, ["target"]),
-        (assets, []),
-        (services, []),
+        (allow, []),
         (remove, []),
         (crawl, ["url"]),
         (fuzz, ["url", "wordlist"]),

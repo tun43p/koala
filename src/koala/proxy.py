@@ -1,8 +1,8 @@
 """mitmproxy addon: the only way out of the tools network.
 
 Every request is checked against the program sheet, slowed down to its rate,
-given its required headers and logged. Assets (read only) and services pass
-too, marked in the log: the pages need them, nobody tests them.
+given its required headers and logged. What the sheet allows passes too,
+marked in the log: the pages need it, nobody tests it.
 The sheet is reloaded when it changes; an unreadable sheet blocks everything.
 """
 
@@ -67,7 +67,7 @@ class Gate:
     async def request(self, flow):
         program = self.sheet()
         # .url is the real destination; the Host header plays no part in it.
-        via = program and program.passes(flow.request.method, flow.request.url)
+        via = program and program.passes(flow.request.url)
         if not program or not via:
             return self.block(flow)
         flow.metadata["koala_via"] = via
