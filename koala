@@ -12,9 +12,11 @@ command=${1:-}
 program=${2:-}
 wordlist=/dev/null
 stdin=false
+link=$HOME/.local/bin/koala
 
 # run <network> <koala arguments>
 run() {
+  mkdir -p "$data"
   network=$1
   shift
   ca=
@@ -61,10 +63,26 @@ proxy_up() {
   done
 }
 
-mkdir -p "$data"
 case $command in
 build) exec podman build -t koala "$here" ;;
+install)
+  podman build -t koala "$here"
+  mkdir -p "$(dirname "$link")"
+  [ "$(readlink "$link" 2>/dev/null)" = "$here/koala" ] || ln -s "$here/koala" "$link"
+  echo "koala is installed: $link"
+  ;;
 stop) podman rm -f -i koala-proxy >/dev/null ;;
+uninstall)
+  podman rm -f -i koala-proxy >/dev/null
+  podman rmi -f -i koala >/dev/null
+  for network in koala-internal koala-egress; do
+    ! podman network exists "$network" || podman network rm "$network" >/dev/null
+  done
+  ! podman volume exists koala-ca || podman volume rm koala-ca >/dev/null
+  [ "$(readlink "$link" 2>/dev/null)" != "$here/koala" ] || rm "$link"
+  echo "koala is uninstalled: image, networks, volume and link are removed."
+  echo "Program data is NOT deleted, it is still in $data"
+  ;;
 proxy)
   proxy_up
   echo "scope proxy for $program: http://127.0.0.1:$port"

@@ -226,12 +226,14 @@ def main():
         ("notes", notes, "list notes, print one, or write one from stdin", []),
         ("proxy", launcher, "start the scope proxy, e.g. as Burp upstream", []),
         ("stop", launcher, "stop the scope proxy", []),
+        ("install", launcher, "build the image and link koala in ~/.local/bin", []),
+        ("uninstall", launcher, "remove koala from Podman, keep program data", []),
         ("gate", gate, None, []),
         ("subs", subs, None, []),
         ("probe", probe, None, []),
     ):
         sub = commands.add_parser(name, **({"help": text} if text else {}))
-        if name != "stop":
+        if name not in ("stop", "install", "uninstall"):
             sub.add_argument("program")
         for argument in extra:
             sub.add_argument(argument)

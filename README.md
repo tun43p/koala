@@ -34,9 +34,11 @@ Only Podman is needed on the host.
 
 ```bash
 podman machine start
-./koala build
-ln -s "$PWD/koala" ~/.local/bin/koala
+./koala install
 ```
+
+`koala install` builds the image and links `koala` in `~/.local/bin`. After a
+change to the code, `koala build` rebuilds the image.
 
 ## Usage
 
@@ -54,12 +56,17 @@ koala notes acme idor.md                        # print one
 koala notes acme idor.md --append < draft.md    # or --write to replace it
 koala proxy acme                                # start the proxy for Burp
 koala stop                                      # stop the proxy
+koala uninstall                                 # remove koala from Podman
 ```
 
 Program data lives in `~/.local/share/koala/<program>/`, outside this public
 repository: even the existence of a private program is confidential. It holds
 `program.toml`, `runs/` (tool results and the proxy log) and `notes/` (your
 notes and findings, plain files you can edit directly).
+
+`koala uninstall` removes the image, the networks, the certificate volume and
+the link in `~/.local/bin`. It never deletes program data: remove
+`~/.local/share/koala` yourself if you no longer need it.
 
 ## Program sheet
 
