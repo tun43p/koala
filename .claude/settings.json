@@ -4,7 +4,9 @@
       "Read(~/.local/share/koala/**)",
       "Edit(~/.local/share/koala/**)",
       "Bash(curl:*)",
-      "Bash(wget:*)"
+      "Bash(wget:*)",
+      "mcp__burp__set_user_options",
+      "mcp__burp__set_project_options"
     ]
   },
   "extraKnownMarketplaces": {

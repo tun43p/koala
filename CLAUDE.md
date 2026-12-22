@@ -12,6 +12,8 @@ ethical points, up to a ban.
 - Send traffic to a target only with `./koala`, or through Burp when its
   upstream proxy is the koala proxy. Never use `curl`, `podman run` or a tool
   binary directly: outside koala nothing checks the scope or the rate.
+- Never change Burp's configuration (`set_user_options`, `set_project_options`):
+  its upstream proxy rule is what keeps Burp inside the scope.
 - When koala refuses (`ai_allowed = false`, `automation_allowed = false`, out of
   scope, 403 `koala: blocked`), stop and tell the user. Never work around it.
 - `recon`, `crawl` and `fuzz` are automation. So is `koala http` in a loop: one

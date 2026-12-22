@@ -120,10 +120,16 @@ tools container ──▶ scope proxy ──▶ target
   `/ywh:triage` and `/ywh:gotchas` skills are missing, run
   `/plugin install ywh@yeswehack` then `/reload-plugins`.
 - Manual testing: install [Burp Suite](https://portswigger.net/burp) and its MCP
-  server extension, then
-  `claude mcp add burp --transport http http://127.0.0.1:PORT/mcp`.
-- Run `koala proxy <program>` and set `127.0.0.1:8181` as Burp's upstream proxy
-  so that Burp, and Claude through it, stay inside the scope.
+  Server extension from the BApp Store, and enable it on its default address
+  `127.0.0.1:9876`. The server is declared in `.mcp.json`; approve it with
+  `/mcp`.
+- In the extension, untick "Enable tools that can edit your config". The project
+  settings also deny those tools, so that Claude cannot remove the upstream
+  proxy.
+- In Burp, under Settings, Network, Connections, add two upstream proxy rules in
+  this order: `*.portswigger.net` with no proxy (Burp's own downloads), then `*`
+  with `127.0.0.1:8181`. Run `koala proxy <program>`: Burp, and Claude through
+  it, now stay inside the scope.
 
 ## Limits
 
