@@ -6,5 +6,16 @@
       "Bash(curl:*)",
       "Bash(wget:*)"
     ]
+  },
+  "extraKnownMarketplaces": {
+    "yeswehack": {
+      "source": {
+        "source": "github",
+        "repo": "yeswehack/claude-kit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "ywh@yeswehack": true
   }
 }

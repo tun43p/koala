@@ -112,9 +112,10 @@ tools container ──▶ scope proxy ──▶ target
 ## Claude Code
 
 - [`CLAUDE.md`](./CLAUDE.md) holds the rules Claude follows in this repository.
-- Reports: install the
-  [YesWeHack Claude Kit](https://github.com/yeswehack/claude-kit) with
-  `/plugin marketplace add yeswehack/claude-kit` then `/reload-plugins`.
+- Reports: the [YesWeHack Claude Kit](https://github.com/yeswehack/claude-kit)
+  marketplace is declared in `.claude/settings.json`. If the `/ywh:write`,
+  `/ywh:triage` and `/ywh:gotchas` skills are missing, run
+  `/plugin install ywh@yeswehack` then `/reload-plugins`.
 - Manual testing: install [Burp Suite](https://portswigger.net/burp) and its MCP
   server extension, then
   `claude mcp add burp --transport http http://127.0.0.1:PORT/mcp`.
