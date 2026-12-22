@@ -1,92 +1,146 @@
 # Koala
 
-An amazing bug bounty toolkit for Docker.
+AI-assisted bug bounty toolbox. Every tool runs in a Podman container whose only
+way out is a proxy that enforces the scope of the program.
 
-## Instructions
+Use it only on targets you are authorised to test, within the rules of the
+program and the
+[YesWeHack Code of Conduct](./docs/yeswehack/code-of-conduct.md).
 
-> It is obvious that this tool MUST NOT be used in a malicious context. It should only be used against your own machine or with the consent of the owner of the targeted machine. The author of **Koala** can in no way be held responsible for any malicious and unauthorized use of this script.
+## Table of contents
 
-### Prerequisites
+- [Koala](#koala)
+  - [Table of contents](#table-of-contents)
+  - [Download](#download)
+  - [Install](#install)
+  - [Usage](#usage)
+  - [Program sheet](#program-sheet)
+  - [How it works](#how-it-works)
+  - [Claude Code](#claude-code)
+  - [Limits](#limits)
+  - [Tests](#tests)
+  - [Authors](#authors)
+  - [License](#license)
 
-- A Unix-like operating system: macOS, Linux, BSD. On Windows: WSL is preferred, but cygwin or msys also mostly work.
-- Docker should be installed. If is not installed, check the following instructions here: [Docker Install](https://docs.docker.com/install/)
+## Download
 
-### Installation
-
+```bash
+git clone git@github.com:tun43p/koala.git
 ```
-git clone https://github.com/tun43p/koala.git
-cd koala/bin/
-chmod +x install.sh
-./install.sh
+
+## Install
+
+Only Podman is needed on the host.
+
+```bash
+podman machine start
+./koala build
+ln -s "$PWD/koala" ~/.local/bin/koala
 ```
 
-### Utilisation
+## Usage
 
-`koala` : Run Koala Toolkit <br/>
-`koala -b` : Build <br/>
-`koala -e` : Edit Dockerfile <br/>
-`koala -h` : Print help <br/>
-`koala -k` : Kill containers <br/>
-`koala -r` : Remove containers<br/>
-`koala -R` : Remove containers and image <br />
-`koala -u` : Upgrade Koala <br />
-`koala -uninstall` : Uninstall Koala <br />
-`koala -v` : Print current version
+```bash
+koala new acme                                  # create the program sheet
+koala check acme https://app.acme.com/login     # in scope or not
+koala recon acme                                # subfinder, scope filter, httpx
+koala crawl acme https://app.acme.com/          # katana
+koala fuzz acme https://app.acme.com/FUZZ words.txt  # ffuf
+koala http acme https://app.acme.com/api -X POST -d 'a=1'  # one curl request
+koala runs acme                                 # list saved results
+koala runs acme proxy.jsonl                     # every request sent or refused
+koala notes acme                                # list notes and findings
+koala notes acme idor.md                        # print one
+koala notes acme idor.md --append < draft.md    # or --write to replace it
+koala proxy acme                                # start the proxy for Burp
+koala stop                                      # stop the proxy
+```
 
-## Tools
+Program data lives in `~/.local/share/koala/<program>/`, outside this public
+repository: even the existence of a private program is confidential. It holds
+`program.toml`, `runs/` (tool results and the proxy log) and `notes/` (your
+notes and findings, plain files you can edit directly).
 
-- [altdns](https://github.com/infosec-au/altdns)
-- [aircrack-ng](https://github.com/aircrack-ng/aircrack-ng)
-- [amass](https://github.com/OWASP/Amass)
-- [awscli](https://github.com/aws/aws-cli)
-- [commix](https://github.com/commixproject/commix)
-- [curl](https://github.com/curl/curl)
-- [dmitry](https://github.com/jaygreig86/dmitry)
-- [dnsenim](https://github.com/fwaeytens/dnsenum)
-- [dnsutils](https://packages.debian.org/fr/jessie/dnsutils)
-- [exploitdb](https://github.com/offensive-security/exploitdb)
-- [exploitdb-bin-sploits](https://github.com/offensive-security/exploitdb-bin-sploits)
-- [ftp](https://packages.debian.org/jessie/ftp)
-- [gcc](https://packages.debian.org/jessie/gcc)
-- [hashcat](https://github.com/hashcat/hashcat)
-- [hydra](https://github.com/ory/hydra)
-- [john](https://github.com/magnumripper/JohnTheRipper)
-- [libldns-dev](https://packages.debian.org/sid/libldns-dev)
-- [make](https://packages.debian.org/buster/make)
-- [masscan](https://github.com/robertdavidgraham/masscan)
-- [massdns](https://github.com/blechschmidt/massdns)
-- [metasploit-framework](https://github.com/rapid7/metasploit-framework)
-- [net-tools](https://packages.debian.org/stretch/net-tools)
-- [nikto](https://github.com/sullo/nikto)
-- [netcat](https://packages.debian.org/jessie/netcat)
-- [nmap](https://github.com/nmap/nmap)
-- [php](https://github.com/php)
-- [python3](https://www.python.org/)
-- [python-pip](https://www.python.org/)
-- [python3-pip](https://www.python.org/)
-- [recon-ng](https://github.com/lanmaster53/recon-ng)
-- [responder](https://github.com/lgandx/Responder/)
-- [seclists](https://github.com/danielmiessler/SecLists)
-- [sublist3r](https://github.com/aboul3la/Sublist3r)
-- [sqlmap](https://github.com/sqlmapproject/sqlmap)
-- [teh_s3_bucketeers](https://github.com/tomdev/teh_s3_bucketeers)
-- [unicorn](http://www.unicornscan.org/)
-- [vim](https://github.com/vim/vim)
-- [wfuzz](https://github.com/xmendez/wfuzz)
-- [wget](https://github.com/mirror/wget)
-- [whois](https://github.com/weppos/whois)
-- [wpscan](https://github.com/wpscanteam/wpscan)
-- [wordlists](https://tools.kali.org/password-attacks/wordlists)
-- [xsstrike](https://github.com/s0md3v/XSStrike)
+## Program sheet
 
-## Versioning
+`koala new` creates `program.toml`. Fill it in from the program page.
 
-**1.0.2**
+```toml
+automation_allowed = false  # true once the rules allow automated tools
+ai_allowed = false          # true once the rules allow a hosted AI assistant
+in_scope = ["*.acme.com", "api.acme.io/v1", "dev.acme.io:8443"]
+out_of_scope = ["admin.acme.com", "app.acme.com/billing"]
+rate = 2                    # requests per second, all tools together
+headers = ["User-Agent: ywh-yourname"]
+```
+
+- Both switches are off by default. `recon`, `crawl` and `fuzz` need
+  `automation_allowed`; every command run by an AI agent needs `ai_allowed`.
+- An exclusion always wins over an inclusion, whatever the case, encoding
+  (`/%62illing`) or slashes (`//billing`).
+- `*.acme.com` matches neither `acme.com` nor `evilacme.com`.
+- Without a port, an inclusion covers 80 and 443 and an exclusion every port.
+- An unknown key is an error: a typo never silently drops an exclusion.
+
+## How it works
+
+```text
+tools container ──▶ scope proxy ──▶ target
+(koala-internal,    (mitmproxy)
+ no other exit)
+```
+
+- Tools run on an internal Podman network with no route to the Internet.
+- The proxy checks every request against the sheet, spaces requests to the rate,
+  adds the required headers and logs to `runs/proxy.jsonl`. It rereads the sheet
+  when it changes and refuses everything if the sheet is invalid.
+- A refused request gets a `403` with an `x-koala: blocked` header and never
+  leaves the machine. Redirects, crawled links and wordlist entries are all
+  checked the same way.
+- `subfinder` is the exception: it runs on a network with Internet access to
+  query its passive sources, and never contacts the target.
+- Tool versions and checksums are pinned in `tools.sha256`, Python dependencies
+  in `uv.lock`, base images by digest.
+
+## Claude Code
+
+- [`CLAUDE.md`](./CLAUDE.md) holds the rules Claude follows in this repository.
+- Reports: install the
+  [YesWeHack Claude Kit](https://github.com/yeswehack/claude-kit) with
+  `/plugin marketplace add yeswehack/claude-kit` then `/reload-plugins`.
+- Manual testing: install [Burp Suite](https://portswigger.net/burp) and its MCP
+  server extension, then
+  `claude mcp add burp --transport http http://127.0.0.1:PORT/mcp`.
+- Run `koala proxy <program>` and set `127.0.0.1:8181` as Burp's upstream proxy
+  so that Burp, and Claude through it, stay inside the scope.
+
+## Limits
+
+- The scope is matched on host names, not IP addresses: an in-scope name may
+  point to a third party.
+- Path exclusions cover encoding, case, `//` and `..`, not server-specific
+  tricks such as `..;/`.
+- `subfinder` sends the root domain of the program to third-party sources.
+- The proxy does not verify the target's TLS certificate.
+- One program at a time: `koala stop` before switching.
+- Burp is only bound by the scope once its upstream proxy is set.
+
+## Tests
+
+```bash
+PYTHONPATH=src uv run python -m unittest discover -s tests
+./tests/e2e/run.sh
+```
+
+The end-to-end test runs every command against a local target with out-of-scope
+links, an excluded path and an outgoing redirect, then prints the requests the
+target received.
 
 ## Authors
 
-**tun43p** - _Initial work_ - [tun43p](https://github.com/tun43p).
+- **tun43p** - _Initial work_ - [tun43p](https://github.com/tun43p).
 
 ## License
 
-This project is licensed under the MIT License, see the [LICENCE](LICENSE) file for details.
+This project is licensed under the MIT License, see the [LICENSE](./LICENSE)
+file for details.
