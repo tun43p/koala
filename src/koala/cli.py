@@ -40,9 +40,6 @@ WORD = r"""
 |   < (_) | (_| | | (_| |
 |_|\_\___/ \__,_|_|\__,_|
 """
-# 256-colour codes: fur, ears and nose, then the wordmark from light to deep.
-GREY, PINK, WHITE = "38;5;250", "38;5;211", "1;97"
-SHADES = (158, 121, 120, 114, 78)
 EYE_ROW = 4
 HELP = (
     (
@@ -102,15 +99,14 @@ def face(eyes="o"):
     for row in FACE.strip("\n").replace("(o)", f"({eyes})").splitlines():
         row = row.ljust(34)
         if COLOR:
+            # Only the terminal's own palette, so that it follows the theme:
+            # dim fur, bold eyes and nose.
             row = re.sub(
-                r"\((?:   |###|[o-])\)",
-                lambda token: (
-                    f"\033[0;{PINK if len(token[0]) == 5 else WHITE}m{token[0]}"
-                    f"\033[0;{GREY}m"
-                ),
+                r"\((?:###|[o-])\)",
+                lambda token: f"\033[0;{BOLD}m{token[0]}\033[0;{DIM}m",
                 row,
             )
-            row = f"\033[{GREY}m{row}\033[0m"
+            row = f"\033[{DIM}m{row}\033[0m"
         rows.append(row)
     return rows
 
@@ -121,7 +117,7 @@ def banner():
     word = WORD.strip("\n").splitlines()
     for index, row in enumerate(face()):
         if 2 <= index < 7:
-            row += paint(word[index - 2], BOLD, f"38;5;{SHADES[index - 2]}")
+            row += paint(word[index - 2], BOLD, GREEN)
         elif index == 8:
             row += f"scope-bound bug bounty toolbox, v{version}"
         print(row if COLOR else row.rstrip())
