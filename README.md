@@ -30,7 +30,13 @@ git clone git@github.com:tun43p/koala.git
 
 ## Install
 
-Only Podman is needed on the host.
+Requirements on the host:
+
+- [Podman](https://podman.io), for everything koala runs.
+- [Burp Suite](https://portswigger.net/burp), Community or Professional, for
+  manual testing and for Claude to work through it. See
+  [Claude Code](#claude-code) for its setup. The `koala` commands work without
+  it.
 
 ```bash
 podman machine start
