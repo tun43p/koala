@@ -1,0 +1,91 @@
+#!/bin/sh
+# Runs koala in Podman. Tools sit on a network whose only exit is the scope
+# proxy; program data stays outside the repo.
+set -eu
+
+data=${KOALA_DATA:-$HOME/.local/share/koala}
+port=${KOALA_PORT:-8181}
+self=$0
+[ -L "$self" ] && self=$(readlink "$self")
+here=$(cd "$(dirname "$self")" && pwd)
+command=${1:-}
+program=${2:-}
+wordlist=/dev/null
+stdin=false
+
+# run <network> <koala arguments>
+run() {
+  network=$1
+  shift
+  ca=
+  [ "$network" = koala-internal ] && ca=/ca/mitmproxy-ca-cert.pem
+  podman run --rm --interactive="$stdin" --cap-drop=ALL \
+    --security-opt=no-new-privileges --network "$network" -v "$data:/data" -v koala-ca:/ca:ro \
+    -v "$wordlist:/wordlist:ro" -e KOALA_AGENT="${CLAUDECODE:-}" \
+    -e SSL_CERT_FILE="$ca" -e CURL_CA_BUNDLE="$ca" koala "$@"
+}
+
+proxy_up() {
+  run none gate "$program"
+  current=
+  if [ -n "$(podman ps -q --filter name='^koala-proxy$')" ]; then
+    current=$(podman inspect koala-proxy \
+      --format '{{index .Config.Labels "koala.program"}}')
+  fi
+  [ "$current" = "$program" ] && return
+  if [ -n "$current" ]; then
+    echo "koala: the proxy serves another program, run: koala stop" >&2
+    exit 2
+  fi
+  podman rm -f -i koala-proxy >/dev/null
+  podman network exists koala-internal ||
+    podman network create --internal koala-internal >/dev/null
+  podman network exists koala-egress ||
+    podman network create koala-egress >/dev/null
+  podman run -d --name koala-proxy --label koala.program="$program" \
+    --cap-drop=ALL --security-opt=no-new-privileges \
+    --network koala-internal --network koala-egress \
+    -p "127.0.0.1:$port:8080" -v "$data/$program:/program" -v koala-ca:/ca \
+    -e KOALA_SHEET=/program/program.toml --entrypoint mitmdump koala \
+    -s /app/src/koala/proxy.py --set confdir=/ca --set ssl_insecure=true \
+    --listen-port 8080 >/dev/null
+  tries=0
+  until podman exec koala-proxy python -c \
+    'import socket; socket.create_connection(("127.0.0.1", 8080))' 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 50 ]; then
+      echo "koala: the proxy did not start, see: podman logs koala-proxy" >&2
+      exit 1
+    fi
+    sleep 0.2
+  done
+}
+
+mkdir -p "$data"
+case $command in
+build) exec podman build -t koala "$here" ;;
+stop) podman rm -f -i koala-proxy >/dev/null ;;
+proxy)
+  proxy_up
+  echo "scope proxy for $program: http://127.0.0.1:$port"
+  ;;
+recon)
+  proxy_up
+  run koala-egress subs "$program"
+  run koala-internal probe "$program"
+  ;;
+fuzz)
+  wordlist=$(realpath "${4:?usage: koala fuzz <program> <url> <wordlist>}")
+  proxy_up
+  run koala-internal "$@"
+  ;;
+crawl | http)
+  proxy_up
+  run koala-internal "$@"
+  ;;
+notes)
+  stdin=true
+  run none "$@"
+  ;;
+*) run none "$@" ;;
+esac

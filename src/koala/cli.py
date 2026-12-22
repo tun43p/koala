@@ -1,0 +1,262 @@
+"""koala: bug bounty tools bound to a program's scope."""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+from koala.scope import WEB_PORTS, Program, ScopeError
+
+DATA = Path(os.environ.get("KOALA_DATA", "/data"))
+PROXY = "http://koala-proxy:8080"
+WORDLIST = "/wordlist"
+
+TEMPLATE = """\
+# Copy the rules from the program page. Unknown keys are rejected.
+url = ""
+
+# Set to true once you have read the rules AND checked that automated tools
+# are allowed. Back to false as soon as the program closes or changes.
+automation_allowed = false
+
+# Set to true once you have checked that the program lets you share its
+# information with a hosted AI assistant.
+ai_allowed = false
+
+# "app.example.com", "*.example.com" (not example.com itself),
+# "example.com/api" (that path and below), "example.com:8443".
+# An exclusion always wins over an inclusion.
+in_scope = []
+out_of_scope = []
+
+# Requests per second, enforced by the proxy across all tools.
+rate = 2
+
+# Required User-Agent or header, e.g. ["User-Agent: ywh-xxx"].
+headers = []
+"""
+
+
+def folder(name):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+        raise ScopeError("program name: lowercase letters, digits and dashes")
+    return DATA / name
+
+
+def load(name):
+    file = folder(name) / "program.toml"
+    if not file.exists():
+        raise ScopeError(f"unknown program, run: koala new {name}")
+    program = Program(file)
+    if os.environ.get("KOALA_AGENT") and not program.ai_allowed:
+        raise ScopeError(f"ai_allowed = false in {name}/program.toml")
+    return program
+
+
+def automated(name):
+    program = load(name)
+    if not program.automation_allowed:
+        raise ScopeError(f"automation_allowed = false in {name}/program.toml")
+    return program
+
+
+def output(name, kind):
+    runs = folder(name) / "runs"
+    runs.mkdir(exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    return runs / f"{stamp}-{kind}"
+
+
+def run(command, **options):
+    print("+", " ".join(command), file=sys.stderr)
+    return subprocess.run(
+        command, check=True, text=True, stdin=subprocess.DEVNULL, **options
+    )
+
+
+def new(args):
+    file = folder(args.program) / "program.toml"
+    if file.exists():
+        raise ScopeError(f"already exists: {args.program}/program.toml")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(TEMPLATE)
+    (file.parent / "notes").mkdir(exist_ok=True)
+    print(f"created {args.program}/program.toml, fill it in before anything else")
+
+
+def gate(args):
+    load(args.program)
+
+
+def check(args):
+    ok = load(args.program).in_scope(args.target)
+    print("in scope" if ok else "OUT OF SCOPE")
+    return 0 if ok else 1
+
+
+def subs(args):
+    """Passive subdomains from third-party sources: nothing touches the target."""
+    program = automated(args.program)
+    targets = set()
+    for entry, rule in zip(program.entries, program.include):
+        if not rule.wildcard:
+            targets.add(entry)
+            continue
+        found = run(
+            ["subfinder", "-duc", "-silent", "-d", rule.host[2:]],
+            stdout=subprocess.PIPE,
+        ).stdout.split()
+        port = "" if rule.port in WEB_PORTS else f":{rule.port}"
+        targets.update(host + port + rule.path for host in found)
+    kept = sorted(target for target in targets if program.in_scope(target))
+    print(f"{len(kept)} target(s) in scope, {len(targets) - len(kept)} dropped")
+    output(args.program, "targets.txt").write_text("".join(f"{t}\n" for t in kept))
+
+
+def probe(args):
+    program = automated(args.program)
+    targets = max((folder(args.program) / "runs").glob("*-targets.txt"))
+    if not targets.read_text().strip():
+        return
+    out = output(args.program, "hosts.jsonl")
+    run(
+        ["httpx", "-duc", "-silent", "-json", "-title", "-tech-detect"]
+        + ["-status-code", "-location", "-t", "1", "-rl", str(program.rate)]
+        + ["-proxy", PROXY, "-l", str(targets), "-o", str(out)],
+        stdout=subprocess.DEVNULL,
+    )
+    for line in out.read_text().splitlines():
+        host = json.loads(line)
+        print(host.get("status_code"), host.get("url"), host.get("title", ""))
+    print(f"saved: {out.name}")
+
+
+def crawl(args):
+    program = automated(args.program)
+    if not program.in_scope(args.url):
+        raise ScopeError(f"out of scope: {args.url}")
+    out = output(args.program, "urls.txt")
+    run(
+        ["katana", "-duc", "-silent", "-u", args.url, "-d", str(args.depth), "-jc"]
+        + ["-dr", "-c", "1", "-p", "1", "-rl", str(program.rate)]
+        + ["-proxy", PROXY, "-o", str(out)],
+        stdout=subprocess.DEVNULL,
+    )
+    # katana also lists links the proxy refused: keep what is in scope.
+    urls = [u for u in out.read_text().splitlines() if program.in_scope(u)]
+    out.write_text("".join(f"{url}\n" for url in urls))
+    print(*urls, f"saved: {out.name}", sep="\n")
+
+
+def fuzz(args):
+    program = automated(args.program)
+    if (
+        args.url.count("FUZZ") != 1
+        or "FUZZ" not in args.url.split("://")[-1].partition("/")[2]
+    ):
+        raise ScopeError("FUZZ must appear once, after the host")
+    if not program.in_scope(args.url):
+        raise ScopeError(f"out of scope: {args.url}")
+    out = output(args.program, "fuzz.json")
+    # No -ac: its calibration requests ignore -rate.
+    run(
+        ["ffuf", "-noninteractive", "-s", "-t", "1", "-rate", str(program.rate)]
+        + ["-x", PROXY, "-u", args.url, "-w", WORDLIST]
+        + ["-fr", "koala: blocked", "-of", "json", "-o", str(out)],
+        stdout=subprocess.DEVNULL,
+    )
+    for hit in json.loads(out.read_text())["results"]:
+        print(hit["status"], hit["length"], hit["url"])
+    print(f"saved: {out.name}")
+
+
+def http(args):
+    """One manual request, through the proxy like everything else."""
+    if not load(args.program).in_scope(args.url):
+        raise ScopeError(f"out of scope: {args.url}")
+    command = ["curl", "-sS", "-i", "--proxy", PROXY, *args.curl, args.url]
+    return subprocess.run(command, check=False, stdin=subprocess.DEVNULL).returncode
+
+
+def files(args, kind):
+    load(args.program)
+    directory = folder(args.program) / kind
+    directory.mkdir(exist_ok=True)
+    mode = getattr(args, "mode", None)
+    if args.file is None and not mode:
+        print(*sorted(p.name for p in directory.iterdir()), sep="\n")
+    elif args.file is None or Path(args.file).name != args.file:
+        raise ScopeError(f"give a file name, see: koala {kind} {args.program}")
+    elif mode:
+        with (directory / args.file).open(mode) as file:
+            file.write(sys.stdin.read())
+    else:
+        sys.stdout.write((directory / args.file).read_text())
+
+
+def runs(args):
+    files(args, "runs")
+
+
+def notes(args):
+    """Notes and findings: stdin replaces (--write) or extends (--append) a file."""
+    files(args, "notes")
+
+
+def launcher(args):
+    raise ScopeError("this command is handled by the koala launcher script")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="koala", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    for name, function, text, extra in (
+        ("new", new, "create a program sheet", []),
+        ("check", check, "tell whether a target is in scope", ["target"]),
+        ("recon", launcher, "passive subdomains, scope filter, HTTP probe", []),
+        ("crawl", crawl, "crawl an application", ["url"]),
+        ("fuzz", fuzz, "look for paths with a wordlist", ["url", "wordlist"]),
+        ("http", http, "send one request with curl", ["url"]),
+        ("runs", runs, "list saved results, or print one", []),
+        ("notes", notes, "list notes, print one, or write one from stdin", []),
+        ("proxy", launcher, "start the scope proxy, e.g. as Burp upstream", []),
+        ("stop", launcher, "stop the scope proxy", []),
+        ("gate", gate, None, []),
+        ("subs", subs, None, []),
+        ("probe", probe, None, []),
+    ):
+        sub = commands.add_parser(name, **({"help": text} if text else {}))
+        if name != "stop":
+            sub.add_argument("program")
+        for argument in extra:
+            sub.add_argument(argument)
+        sub.set_defaults(function=function)
+        if function is crawl:
+            sub.add_argument("--depth", type=int, default=2)
+        if function in (runs, notes):
+            sub.add_argument("file", nargs="?")
+        if function is notes:
+            mode = sub.add_mutually_exclusive_group()
+            mode.add_argument("--write", dest="mode", action="store_const", const="w")
+            mode.add_argument("--append", dest="mode", action="store_const", const="a")
+    args, rest = parser.parse_known_args()
+    if rest and args.function is not http:
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
+    args.curl = rest
+    try:
+        return args.function(args) or 0
+    except (ScopeError, tomllib.TOMLDecodeError, OSError) as error:
+        print(f"koala: {error}", file=sys.stderr)
+        return 2
+    except subprocess.CalledProcessError as error:
+        print(f"koala: {error.cmd[0]} failed ({error.returncode})", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,9 @@
+[project]
+name = "koala"
+version = "2.0.0"
+description = "Scope-bound bug bounty toolbox running in Podman"
+requires-python = ">=3.13"
+dependencies = ["mitmproxy==12.3.2"]
+
+[tool.uv]
+package = false
