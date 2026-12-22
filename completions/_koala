@@ -9,6 +9,7 @@ commands=(
   'list:list your program sheets'
   'info:show a sheet, its files and its proxy'
   'edit:open a note, or the notes folder, in $EDITOR'
+  'path:print the data folder of a program'
   'check:tell whether a target is in scope'
   'allow:let the pages reach what the proxy refused'
   'notes:list notes and findings, or print one'

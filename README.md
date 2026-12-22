@@ -59,6 +59,7 @@ koala http acme https://app.acme.com/api -X POST -d 'a=1'  # one curl request
 koala runs acme                                 # list saved results
 koala runs acme proxy.jsonl                     # every request sent or refused
 koala edit acme idor.md                         # write a note in $EDITOR
+koala path acme                                 # print its data folder
 koala notes acme                                # list notes and findings
 koala notes acme idor.md                        # print one
 koala notes acme idor.md --append < draft.md    # or --write to replace it

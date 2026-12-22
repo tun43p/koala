@@ -43,6 +43,7 @@ HELP = (
             ("check <program> <target>", "tell whether a target is in scope"),
             ("allow <program>", "let the pages reach what the proxy refused"),
             ("edit <program> [file]", "open a note, or the notes folder, in $EDITOR"),
+            ("path <program>", 'print the data folder, for: cd "$(koala path x)"'),
             ("notes <program> [file]", "list notes and findings, or print one"),
             (
                 "notes <program> <file> --append",

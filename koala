@@ -170,6 +170,12 @@ edit)
   # shellcheck disable=SC2086 # EDITOR may carry options
   exec ${EDITOR:-vi} "$data/$program/notes/${3:-}"
   ;;
+path)
+  # Prints the host folder, for: cd "$(koala path <program>)". No container.
+  [ -z "${CLAUDECODE:-}" ] || die "koala path is for your shell, not an agent"
+  [ -f "$data/$program/program.toml" ] || die "unknown program, run: koala new $program"
+  printf '%s\n' "$data/$program"
+  ;;
 info)
   run none "$@"
   if [ "$(serving)" = "$program" ]; then
