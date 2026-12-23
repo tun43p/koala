@@ -82,6 +82,7 @@ HELP = (
 def paint(text, *codes):
     if not COLOR:
         return str(text)
+
     return f"\033[{';'.join(map(str, codes))}m{text}\033[0m"
 
 
@@ -100,6 +101,7 @@ def face(eyes="o"):
     rows = []
     for row in FACE.strip("\n").replace("(o)", f"({eyes})").splitlines():
         row = row.ljust(34)
+
         if COLOR:
             # Only the terminal's own palette, so that it follows the theme:
             # dim fur, bold eyes and nose.
@@ -108,8 +110,11 @@ def face(eyes="o"):
                 lambda token: f"\033[0;{BOLD}m{token[0]}\033[0;{DIM}m",
                 row,
             )
+
             row = f"\033[{DIM}m{row}\033[0m"
+
         rows.append(row)
+
     return rows
 
 
@@ -117,14 +122,18 @@ def banner():
     project = Path(__file__).parents[2] / "pyproject.toml"
     version = tomllib.loads(project.read_text())["project"]["version"]
     word = WORD.strip("\n").splitlines()
+
     for index, row in enumerate(face()):
         if 2 <= index < 7:
             row += paint(word[index - 2], BOLD, GREEN)
         elif index == 8:
             row += f"scope-bound bug bounty toolbox, v{version}"
+
         print(row if COLOR else row.rstrip())
+
     if not COLOR:
         return
+
     # Two blinks: redraw the eye row in place, then come back below the koala.
     up = len(face()) - EYE_ROW
     for eyes in "-o-o":
@@ -142,6 +151,7 @@ def usage():
             name, _, arguments = command.partition(" ")
             pad = " " * (width - len(command))
             print(f"  {paint(name, BOLD, GREEN)} {paint(arguments, CYAN)}{pad}  {text}")
+
     print()
     for line in (
         "Every request is checked against the scope and logged in runs/proxy.jsonl.",
@@ -158,10 +168,12 @@ def interactive():
 def ask(label, check=None, default=None):
     """One answer, asked again until check accepts it."""
     hint = f" [{default}]" if default is not None else ""
+
     while True:
         answer = input(f"{paint(label, BOLD)}{hint}: ").strip()
         if not answer and default is not None:
             return default
+
         try:
             return check(answer) if check and answer else answer
         except (ScopeError, ValueError) as error:
@@ -174,6 +186,7 @@ def ask_list(label, check):
     answers = []
     while answer := ask("  +", lambda value: check(value) and value):
         answers.append(answer)
+
     return answers
 
 

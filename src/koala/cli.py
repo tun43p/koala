@@ -18,6 +18,7 @@ BARE = {"list": programs}
 def parse():
     parser = argparse.ArgumentParser(prog="koala", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
     for function, extra in (
         (new, []),
         (info, []),
@@ -35,9 +36,12 @@ def parse():
     ):
         sub = commands.add_parser(function.__name__)
         sub.add_argument("program")
+
         for argument in extra:
             sub.add_argument(argument)
+
         sub.set_defaults(function=function)
+
         if function is crawl:
             sub.add_argument("--depth", type=int, default=2)
         if function in (runs, notes):
@@ -46,11 +50,14 @@ def parse():
             mode = sub.add_mutually_exclusive_group()
             mode.add_argument("--write", dest="mode", action="store_const", const="w")
             mode.add_argument("--append", dest="mode", action="store_const", const="a")
+
     if sys.argv[1] not in commands.choices:
         raise ScopeError(f"unknown command {sys.argv[1]!r}, see: koala help")
+
     args, rest = parser.parse_known_args()
     if rest and args.function is not http:
         parser.error(f"unrecognized arguments: {' '.join(rest)}")
+
     args.curl = rest
     return args
 
@@ -58,9 +65,11 @@ def parse():
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("help", "-h", "--help"):
         return usage()
+
     try:
         if sys.argv[1] in BARE:
             return BARE[sys.argv[1]](*sys.argv[2:]) or 0
+
         args = parse()
         return args.function(args) or 0
     except (ScopeError, tomllib.TOMLDecodeError, OSError) as error:

@@ -35,16 +35,20 @@ def subs(args):
     """Passive subdomains from third-party sources: nothing touches the target."""
     program = automated(args.program)
     targets = set()
+
     for rule in program.include:
         if not rule.wildcard:
             targets.add(rule.entry)
             continue
+
         found = run(
             ["subfinder", "-duc", "-silent", "-d", rule.host[2:]],
             stdout=subprocess.PIPE,
         ).stdout.split()
+
         port = "" if rule.port in WEB_PORTS else f":{rule.port}"
         targets.update(host + port + rule.path for host in found)
+
     kept = sorted(target for target in targets if program.in_scope(target))
     dropped = paint(f"{len(targets) - len(kept)} dropped", DIM)
     print(f"{paint(len(kept), BOLD, GREEN)} target(s) in scope, {dropped}")
@@ -54,19 +58,24 @@ def subs(args):
 def probe(args):
     program = automated(args.program)
     targets = max((folder(args.program) / "runs").glob("*-targets.txt"))
+
     if not targets.read_text().strip():
         return
+
     out = output(args.program, "hosts.jsonl")
+
     run(
         ["httpx", "-duc", "-silent", "-json", "-title", "-tech-detect"]
         + ["-status-code", "-location", "-t", "1", "-rl", str(program.rate)]
         + ["-proxy", PROXY, "-l", str(targets), "-o", str(out)],
         stdout=subprocess.DEVNULL,
     )
+
     for line in out.read_text().splitlines():
         host = json.loads(line)
         title = paint(host.get("title", ""), DIM)
         print(status(host.get("status_code")), paint(host.get("url"), BOLD), title)
+
     saved(out)
 
 
@@ -74,30 +83,38 @@ def crawl(args):
     program = automated(args.program)
     if not program.in_scope(args.url):
         raise ScopeError(f"out of scope: {args.url}")
+
     out = output(args.program, "urls.txt")
+
     run(
         ["katana", "-duc", "-silent", "-u", args.url, "-d", str(args.depth), "-jc"]
         + ["-dr", "-c", "1", "-p", "1", "-rl", str(program.rate)]
         + ["-proxy", PROXY, "-o", str(out)],
         stdout=subprocess.DEVNULL,
     )
+
     # katana also lists links the proxy refused: keep what is in scope.
     urls = [u for u in out.read_text().splitlines() if program.in_scope(u)]
     out.write_text("".join(f"{url}\n" for url in urls))
     print(*urls, sep="\n")
+
     saved(out)
 
 
 def fuzz(args):
     program = automated(args.program)
+
     if (
         args.url.count("FUZZ") != 1
         or "FUZZ" not in args.url.split("://")[-1].partition("/")[2]
     ):
         raise ScopeError("FUZZ must appear once, after the host")
+
     if not program.in_scope(args.url):
         raise ScopeError(f"out of scope: {args.url}")
+
     out = output(args.program, "fuzz.json")
+
     # No -ac: its calibration requests ignore -rate.
     run(
         ["ffuf", "-noninteractive", "-s", "-t", "1", "-rate", str(program.rate)]
@@ -105,8 +122,10 @@ def fuzz(args):
         + ["-fr", "koala: blocked", "-of", "json", "-o", str(out)],
         stdout=subprocess.DEVNULL,
     )
+
     for hit in json.loads(out.read_text())["results"]:
         print(status(hit["status"]), paint(f"{hit['length']:>7}", DIM), hit["url"])
+
     saved(out)
 
 
@@ -114,5 +133,6 @@ def http(args):
     """One manual request, through the proxy like everything else."""
     if not load(args.program).in_scope(args.url):
         raise ScopeError(f"out of scope: {args.url}")
+
     command = ["curl", "-sS", "-i", "--proxy", PROXY, *args.curl, args.url]
     return subprocess.run(command, check=False, stdin=subprocess.DEVNULL).returncode

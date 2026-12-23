@@ -35,6 +35,7 @@ class Gate:
                 self.mtime = mtime
         except (OSError, ScopeError, tomllib.TOMLDecodeError):
             self.program = self.mtime = None
+
         return self.program
 
     def log(self, flow, status):
@@ -44,8 +45,10 @@ class Gate:
             "url": flow.request.url,
             "status": status,
         }
+
         if flow.metadata.get("koala_via", "scope") != "scope":
             entry["via"] = flow.metadata["koala_via"]
+
         LOG.parent.mkdir(exist_ok=True)
         with LOG.open("a") as file:
             file.write(json.dumps(entry) + "\n")
@@ -55,6 +58,7 @@ class Gate:
         flow.response = http.Response.make(
             403, b"koala: blocked, out of scope\n", {"x-koala": "blocked"}
         )
+
         self.log(flow, "blocked")
 
     def http_connect(self, flow):
@@ -66,13 +70,16 @@ class Gate:
 
     async def request(self, flow):
         program = self.sheet()
+
         # .url is the real destination; the Host header plays no part in it.
         via = program and program.passes(flow.request.url)
         if not program or not via:
             return self.block(flow)
+
         flow.metadata["koala_via"] = via
         for name, value in program.headers.items():
             flow.request.headers[name] = value
+
         now = time.monotonic()
         slot = max(now, self.next_slot)
         self.next_slot = slot + 1 / program.rate
