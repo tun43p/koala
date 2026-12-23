@@ -4,10 +4,11 @@ import datetime
 import json
 import subprocess
 import sys
+import time
 
 from koala.programs import automated, folder, load
 from koala.scope import WEB_PORTS, ScopeError
-from koala.ui import BOLD, DIM, GREEN, paint, status
+from koala.ui import BOLD, DIM, GREEN, YELLOW, paint, status
 
 PROXY = "http://koala-proxy:8080"
 WORDLIST = "/wordlist"
@@ -63,6 +64,7 @@ def probe(args):
         return
 
     out = output(args.program, "hosts.jsonl")
+    start = time.time()
 
     run(
         ["httpx", "-duc", "-silent", "-json", "-title", "-tech-detect"]
@@ -71,10 +73,26 @@ def probe(args):
         stdout=subprocess.DEVNULL,
     )
 
-    for line in out.read_text().splitlines():
-        host = json.loads(line)
-        title = paint(host.get("title", ""), DIM)
-        print(status(host.get("status_code")), paint(host.get("url"), BOLD), title)
+    # A host the proxy could not reach looks like a 502 to httpx: the proxy's
+    # log says which answers were its own.
+    failed = {}
+    for line in (out.parent / "proxy.jsonl").read_text().splitlines():
+        entry = json.loads(line)
+        if entry["status"] == "error" and entry["time"] >= start:
+            failed[entry["url"].rstrip("/")] = entry.get("error", "")
+
+    hosts = [json.loads(line) for line in out.read_text().splitlines()]
+    for host in hosts:
+        url = host.get("url", "")
+
+        if url.rstrip("/") in failed:
+            host["unreachable"] = failed[url.rstrip("/")]
+            print(paint("unreachable", YELLOW), url, paint(host["unreachable"], DIM))
+        else:
+            title = paint(host.get("title", ""), DIM)
+            print(status(host.get("status_code")), paint(url, BOLD), title)
+
+    out.write_text("".join(json.dumps(host) + "\n" for host in hosts))
 
     saved(out)
 

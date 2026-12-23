@@ -38,12 +38,13 @@ class Gate:
 
         return self.program
 
-    def log(self, flow, status):
+    def log(self, flow, status, **more):
         entry = {
             "time": round(time.time(), 3),
             "method": flow.request.method,
             "url": flow.request.url,
             "status": status,
+            **more,
         }
 
         if flow.metadata.get("koala_via", "scope") != "scope":
@@ -90,7 +91,8 @@ class Gate:
             self.log(flow, flow.response.status_code)
 
     def error(self, flow):
-        self.log(flow, "error")
+        # The client gets mitmproxy's own 502: the log is what tells them apart.
+        self.log(flow, "error", error=flow.error.msg)
 
 
 addons = [Gate()]
