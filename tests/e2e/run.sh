@@ -9,7 +9,7 @@ KOALA_PORT=18181
 export KOALA_DATA KOALA_PORT
 
 cleanup() {
-  ./koala stop
+  ./koala proxy stop
   podman rm -f -i koala-e2e-target >/dev/null
   rm -rf "$KOALA_DATA"
 }
@@ -56,11 +56,12 @@ wait
 ./koala check demo https://app.koala.test/billing && exit 1
 
 # Notes round trip, without any network.
-echo "first" | ./koala notes demo finding.md --write
-echo "second" | ./koala notes demo finding.md --append
-[ "$(./koala notes demo)" = finding.md ]
-[ "$(./koala notes demo finding.md | tr "\\n" " ")" = "first second " ]
-./koala notes demo ../program.toml && exit 1
+echo "first" | ./koala notes write demo finding.md
+echo "second" | ./koala notes add demo finding.md
+[ "$(./koala notes list demo)" = finding.md ]
+[ "$(./koala notes show demo finding.md | tr "\\n" " ")" = "first second " ]
+./koala notes show demo ../program.toml && exit 1
+./koala fuzz demo 2>&1 | grep -q '^usage: koala fuzz'
 
 echo "--- straight to the proxy, expecting 403 or 000"
 for url in http://evil.koala.test/raw https://evil.koala.test/raw \
@@ -77,13 +78,14 @@ raw --proxy http://koala-proxy:8080 -X POST http://evil.koala.test/service/login
 ./koala allow demo
 ./koala info demo
 echo "--- let through without being in scope, marked in the log"
-./koala runs demo proxy.jsonl | grep '"via"'
+./koala runs show demo proxy.jsonl | grep '"via"'
+./koala proxy log demo | grep blocked
 echo "--- without the proxy, expecting 000 (no way out)"
 raw http://app.koala.test/direct
 raw http://1.1.1.1/
 
 echo "--- refused by the proxy"
-./koala runs demo proxy.jsonl | grep blocked
+./koala runs show demo proxy.jsonl | grep blocked
 
 echo "--- requests received by the target"
 podman logs koala-e2e-target 2>/dev/null | podman run --rm -i --network none \

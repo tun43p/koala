@@ -56,17 +56,17 @@ koala recon acme                                # subfinder, scope filter, httpx
 koala crawl acme https://app.acme.com/          # katana
 koala fuzz acme https://app.acme.com/FUZZ words.txt  # ffuf
 koala http acme https://app.acme.com/api -X POST -d 'a=1'  # one curl request
-koala runs acme                                 # list saved results
-koala runs acme proxy.jsonl                     # every request sent or refused
-koala edit acme idor.md                         # write a note in $EDITOR
-koala path acme                                 # print its data folder
-koala notes acme                                # list notes and findings
-koala notes acme idor.md                        # print one
-koala notes acme idor.md --append < draft.md    # or --write to replace it
-koala proxy acme                                # start the proxy for Burp
+koala runs list acme                            # list saved results
+koala runs show acme proxy.jsonl                # every request sent or refused
+koala notes edit acme idor.md                   # write a note in $EDITOR
+koala notes list acme                           # list notes and findings
+koala notes show acme idor.md                   # print one
+koala notes add acme idor.md < draft.md         # or write, to replace it
+koala proxy start acme                          # start the proxy for Burp
+koala proxy log acme --follow                   # watch what passes or is refused
 koala info acme                                 # the sheet, files and proxy
 koala allow acme                                # let pages reach what they need
-koala stop                                      # stop the proxy
+koala proxy stop                                # stop the proxy
 koala remove acme                               # delete a program's data
 koala uninstall                                 # remove koala from Podman
 koala help                                      # every command, in colours
@@ -79,9 +79,13 @@ notes and findings, plain files you can edit directly).
 
 Output is coloured in a terminal and plain when piped or when `NO_COLOR` is set.
 
+Every error has the same shape, on stderr: `koala: <problem>`, then the `usage:`
+of the command and an `example:` when it was misused. The exit code is 2 when
+koala refuses or does not understand a request, 1 when something failed.
+
 `koala install` also links a zsh completion: Tab completes the commands, your
-programs, and the files of `notes`, `edit` and `runs`. It reads the data folder
-directly, without starting a container.
+programs, the actions of `notes`, `runs` and `proxy`, and their files. It reads
+the data folder directly, without starting a container.
 
 `koala uninstall` removes the image, the networks, the certificate volume and
 the link in `~/.local/bin`. It never deletes program data: remove
@@ -121,7 +125,9 @@ headers = ["User-Agent: ywh-yourname"]
 - `koala allow <program>` lists what the proxy refused and, in a terminal, asks
   for each entry: `y`, `N`, or `e` to type a wider or narrower one in its place
   (`acme.com/api` for `acme.com/api/users/42`). Several refused paths under one
-  folder are proposed as that folder. Keep entries narrow.
+  folder are proposed as that folder. Keep entries narrow. A refused entry goes
+  to `ignored` in the sheet and is not proposed again; remove it there to see it
+  again.
 
 ## How it works
 
@@ -159,8 +165,8 @@ tools container ──▶ scope proxy ──▶ target
   proxy.
 - In Burp, under Settings, Network, Connections, add two upstream proxy rules in
   this order: `*.portswigger.net` with no proxy (Burp's own downloads), then `*`
-  with `127.0.0.1:8181`. Run `koala proxy <program>`: Burp, and Claude through
-  it, now stay inside the scope.
+  with `127.0.0.1:8181`. Run `koala proxy start <program>`: Burp, and Claude
+  through it, now stay inside the scope.
 
 ## Limits
 
@@ -170,7 +176,7 @@ tools container ──▶ scope proxy ──▶ target
   tricks such as `..;/`.
 - `subfinder` sends the root domain of the program to third-party sources.
 - The proxy does not verify the target's TLS certificate.
-- One program at a time: `koala stop` before switching.
+- One program at a time: `koala proxy stop` before switching.
 - Burp is only bound by the scope once its upstream proxy is set.
 
 ## Tests

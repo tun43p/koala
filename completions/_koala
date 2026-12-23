@@ -7,42 +7,51 @@ local -a commands programs
 commands=(
   'new:create the program sheet, step by step'
   'list:list your program sheets'
-  'info:show a sheet, its files and its proxy'
-  'edit:open a note, or the notes folder, in $EDITOR'
-  'path:print the data folder of a program'
+  'info:show a sheet, its folder, files and proxy'
   'check:tell whether a target is in scope'
   'allow:let the pages reach what the proxy refused'
-  'notes:list notes and findings, or print one'
-  'runs:list saved results, or print one'
   'remove:delete a program: sheet, results and notes'
+  'notes:list, show, edit, add to or write the notes of a program'
+  'runs:list or show the saved results of a program'
   'recon:passive subdomains, scope filter, probe'
   'crawl:crawl an application with katana'
   'fuzz:look for paths with ffuf'
   'http:send one request with curl'
-  'proxy:start the proxy'
-  'stop:stop the proxy'
+  'proxy:start or stop the scope proxy, or show its log'
   'install:build the image, link koala and this completion'
   'build:rebuild the image after a code change'
   'uninstall:remove koala from Podman, keep the data'
   'help:show the help'
 )
+# Groups name their action before the program.
+local -A actions
+actions=(proxy 'start stop log' notes 'list show edit add write' runs 'list show')
 
 if ((CURRENT == 2)); then
   _describe -t commands command commands
   return
 fi
 case $words[2] in
-new | list | stop | install | build | uninstall | help) return 1 ;;
+new | list | install | build | uninstall | help) return 1 ;;
 esac
+programs=($data/*/program.toml(N:h:t))
+if (($+actions[$words[2]])); then
+  case $CURRENT:$words[2]:$words[3] in
+  3:*) compadd ${=actions[$words[2]]} ;;
+  4:proxy:stop) return 1 ;;
+  4:*) _describe -t programs program programs ;;
+  5:notes:(show|edit|add|write)) _files -W $data/$words[4]/notes ;;
+  5:runs:show) _files -W $data/$words[4]/runs ;;
+  5:proxy:log) compadd -- --follow ;;
+  *) return 1 ;;
+  esac
+  return
+fi
 if ((CURRENT == 3)); then
-  programs=($data/*/program.toml(N:h:t))
   _describe -t programs program programs
   return
 fi
 case $words[2]:$CURRENT in
-notes:4 | edit:4) _files -W $data/$words[3]/notes ;;
-runs:4) _files -W $data/$words[3]/runs ;;
-notes:5) compadd -- --append --write ;;
 crawl:5) compadd -- --depth ;;
 fuzz:5) _files ;;
 *) return 1 ;;

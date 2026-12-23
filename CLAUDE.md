@@ -24,10 +24,11 @@ ethical points, up to a ban.
 ## Program data
 
 - Program data lives in `~/.local/share/koala`, outside this public repository.
-  Never read or edit it directly: use `./koala runs <program>` for results and
-  `./koala notes <program>` for notes and findings.
-- Notes are shared with the user. Add with `--append`; use `--write` only on a
-  file you created or when the user asks, since it replaces the content.
+  Never read or edit it directly: use `./koala runs list|show <program>` for
+  results and `./koala notes list|show <program>` for notes and findings.
+- Notes are shared with the user. Add with `./koala notes add <program> <file>`;
+  use `notes write` only on a file you created or when the user asks, since it
+  replaces the content. `notes edit` opens the user's editor: it is not for you.
 - Never edit a `program.toml`. Scope, exclusions, the allowed list, rate,
   headers, `automation_allowed` and `ai_allowed` are the user's decisions.
   `koala new` only asks its questions to a person at a terminal; run by you, it

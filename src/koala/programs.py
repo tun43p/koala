@@ -1,10 +1,13 @@
 """Program folders: where they live, who may open them, what they hold."""
 
+import json
 import os
 import re
 import shutil
 import sys
+import time
 import tomllib
+from collections import deque
 from pathlib import Path
 
 from koala.scope import Program, ScopeError
@@ -79,6 +82,7 @@ def info(args):
         ("in scope", program.include),
         ("out of scope", program.exclude),
         ("allowed (what the pages need, not targets)", program.allowed),
+        ("ignored (no longer proposed by koala allow)", program.ignored),
         ("headers", [f"{name}: {value}" for name, value in program.headers.items()]),
     ):
         print(paint(f"  {title}", BOLD) + ("" if values else paint(" none", DIM)))
@@ -127,25 +131,64 @@ def remove(args):
 
 
 def files(args, kind):
+    """A program's notes or runs: list them, show one, or write one from stdin."""
     load(args.program)
 
     directory = folder(args.program) / kind
     directory.mkdir(exist_ok=True)
-    mode = getattr(args, "mode", None)
-    names = sorted(path.name for path in directory.iterdir())
+    file = getattr(args, "file", None)
+    listing = f"see: koala {kind} list {args.program}"
 
-    if args.file is None and not mode:
+    if file is None:
+        names = sorted(path.name for path in directory.iterdir())
+
         if not names:
             print(paint(f"nothing in {kind} yet", DIM), file=sys.stderr)
 
         print(*names, sep="\n", end="\n" if names else "")
-    elif args.file is None or Path(args.file).name != args.file:
-        raise ScopeError(f"give a file name, see: koala {kind} {args.program}")
-    elif mode:
-        with (directory / args.file).open(mode) as file:
-            file.write(sys.stdin.read())
+    elif Path(file).name != file:
+        raise ScopeError(f"{file!r} is a path, give a file name, {listing}")
+    elif args.action in ("add", "write"):
+        with (directory / file).open({"add": "a", "write": "w"}[args.action]) as note:
+            note.write(sys.stdin.read())
+    elif not (directory / file).is_file():
+        raise ScopeError(f"no {file!r} in {kind}, {listing}")
     else:
-        sys.stdout.write((directory / args.file).read_text())
+        sys.stdout.write((directory / file).read_text())
+
+
+def log(args):
+    """The proxy log, readable: when, what the proxy did, the request."""
+    load(args.program)
+    file = folder(args.program) / "runs" / "proxy.jsonl"
+
+    if not file.exists():
+        raise ScopeError("the proxy has logged nothing for this program yet")
+
+    def show(line):
+        entry = json.loads(line)
+        status = str(entry["status"])
+        style = (BOLD, RED) if status == "blocked" else ()
+        clock = time.strftime("%H:%M:%S", time.localtime(entry["time"]))
+        note = "allowed" if entry.get("via") else entry.get("error", "")
+        request = f"{entry['method']:7} {entry['url']}"
+        print(
+            paint(clock, DIM), paint(f"{status:7}", *style), request, paint(note, DIM)
+        )
+
+    with file.open() as lines:
+        for line in deque(lines, 30):
+            show(line)
+
+        pending = ""
+        while args.follow:
+            pending += lines.readline()
+
+            if pending.endswith("\n"):
+                show(pending)
+                pending = ""
+            else:
+                time.sleep(0.5)
 
 
 def runs(args):
@@ -153,5 +196,5 @@ def runs(args):
 
 
 def notes(args):
-    """Notes and findings: stdin replaces (--write) or extends (--append) a file."""
+    """Notes and findings: stdin extends (add) or replaces (write) a file."""
     files(args, "notes")

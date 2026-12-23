@@ -5,82 +5,95 @@ import subprocess
 import sys
 import tomllib
 
-from koala.programs import check, gate, info, notes, programs, remove, runs
+from koala.programs import check, gate, info, log, notes, programs, remove, runs
 from koala.scope import ScopeError
 from koala.sheet import allow, new
 from koala.tools import crawl, fuzz, http, probe, subs
-from koala.ui import BOLD, RED, paint, usage
+from koala.ui import Usage, report, usage, validate
 
-# Commands that take no program.
-BARE = {"list": programs}
+# What each command runs, and the arguments that follow its words.
+COMMANDS = {
+    "new": (new, ["program"]),
+    "list": (programs, []),
+    "info": (info, ["program"]),
+    "check": (check, ["program", "target"]),
+    "allow": (allow, ["program"]),
+    "remove": (remove, ["program"]),
+    "notes list": (notes, ["program"]),
+    "notes show": (notes, ["program", "file"]),
+    "notes add": (notes, ["program", "file"]),
+    "notes write": (notes, ["program", "file"]),
+    "runs list": (runs, ["program"]),
+    "runs show": (runs, ["program", "file"]),
+    "crawl": (crawl, ["program", "url"]),
+    "fuzz": (fuzz, ["program", "url", "wordlist"]),
+    "http": (http, ["program", "url"]),
+    "proxy log": (log, ["program"]),
+}
+# Steps the launcher runs for its own commands; they are not in the help.
+INTERNAL = {
+    "gate": (gate, ["program"]),
+    "subs": (subs, ["program"]),
+    "probe": (probe, ["program"]),
+}
 
 
-def parse():
-    parser = argparse.ArgumentParser(prog="koala", description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Usage(message, self.prog.split()[1:])
 
-    for function, extra in (
-        (new, []),
-        (info, []),
-        (check, ["target"]),
-        (allow, []),
-        (remove, []),
-        (crawl, ["url"]),
-        (fuzz, ["url", "wordlist"]),
-        (http, ["url"]),
-        (runs, []),
-        (notes, []),
-        (gate, []),
-        (subs, []),
-        (probe, []),
-    ):
-        sub = commands.add_parser(function.__name__)
-        sub.add_argument("program")
 
-        for argument in extra:
-            sub.add_argument(argument)
+def parse(words):
+    if words[0] not in INTERNAL:
+        validate(words)
 
-        sub.set_defaults(function=function)
+    table = COMMANDS | INTERNAL
+    name = next((n for n in (" ".join(words[:2]), words[0]) if n in table), None)
 
-        if function is crawl:
-            sub.add_argument("--depth", type=int, default=2)
-        if function in (runs, notes):
-            sub.add_argument("file", nargs="?")
-        if function is notes:
-            mode = sub.add_mutually_exclusive_group()
-            mode.add_argument("--write", dest="mode", action="store_const", const="w")
-            mode.add_argument("--append", dest="mode", action="store_const", const="a")
+    if name is None:
+        raise ScopeError("this command runs on your machine: use the koala launcher")
 
-    if sys.argv[1] not in commands.choices:
-        raise ScopeError(f"unknown command {sys.argv[1]!r}, see: koala help")
+    function, arguments = table[name]
+    parser = Parser(prog=f"koala {name}", add_help=False)
 
-    args, rest = parser.parse_known_args()
-    if rest and args.function is not http:
-        parser.error(f"unrecognized arguments: {' '.join(rest)}")
+    for argument in arguments:
+        parser.add_argument(argument)
+
+    if function is crawl:
+        parser.add_argument("--depth", type=int, default=2)
+    if function is log:
+        parser.add_argument("--follow", action="store_true")
+
+    args, rest = parser.parse_known_args(words[len(name.split()) :])
+    if rest and function is not http:
+        parser.error(f"{name} takes no {rest[0]!r}")
 
     args.curl = rest
+    args.action = name.split()[-1]
+    args.function = function
     return args
 
 
 def main():
+    """Runs a command. Exit codes: 2 refused or not understood, 1 failed, 130 cancelled."""
     if len(sys.argv) < 2 or sys.argv[1] in ("help", "-h", "--help"):
         return usage()
 
     try:
-        if sys.argv[1] in BARE:
-            return BARE[sys.argv[1]](*sys.argv[2:]) or 0
-
-        args = parse()
+        args = parse(sys.argv[1:])
         return args.function(args) or 0
+    except Usage as error:
+        report(error, error.words)
+        return 2
     except (ScopeError, tomllib.TOMLDecodeError, OSError) as error:
-        print(paint("koala:", BOLD, RED), error, file=sys.stderr)
+        report(error)
         return 2
     except (KeyboardInterrupt, EOFError):
-        print(paint("\nkoala:", BOLD, RED), "cancelled", file=sys.stderr)
+        print(file=sys.stderr)
+        report("cancelled")
         return 130
     except subprocess.CalledProcessError as error:
-        failure = f"{error.cmd[0]} failed ({error.returncode})"
-        print(paint("koala:", BOLD, RED), failure, file=sys.stderr)
+        report(f"{error.cmd[0]} failed ({error.returncode})")
         return 1
 
 

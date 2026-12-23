@@ -9,7 +9,11 @@ self=$0
 [ -L "$self" ] && self=$(readlink "$self")
 here=$(cd "$(dirname "$self")" && pwd)
 command=${1:-}
-program=${2:-}
+# A group names its action before the program: koala notes edit <program>.
+case $command in
+proxy | notes | runs) action=${2:-} program=${3:-} ;;
+*) action='' program=${2:-} ;;
+esac
 wordlist=/dev/null
 stdin=false
 tty=false
@@ -17,6 +21,8 @@ link=$HOME/.local/bin/koala
 image=localhost/koala
 # Where Homebrew's zsh looks for completions.
 completion=${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions/_koala
+# The host's time zone, so that koala shows your time and not the container's.
+zone=${TZ:-$(readlink /etc/localtime | sed 's|.*/zoneinfo/||')}
 color=
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   color=1
@@ -36,9 +42,14 @@ say() {
   fi
 }
 
-# die <message> [exit code]
+# die <problem> [exit code]: an error, in the shape the CLI gives its own.
+# 2 is a request koala refuses or does not understand, 1 a failure.
 die() {
-  say "1;31" "koala: $1" >&2
+  if [ -n "$color" ]; then
+    printf '\033[1;31mkoala:\033[0m %s\n' "$1" >&2
+  else
+    printf 'koala: %s\n' "$1" >&2
+  fi
   exit "${2:-2}"
 }
 
@@ -55,8 +66,14 @@ run() {
     --cap-drop=ALL \
     --security-opt=no-new-privileges --network "$network" \
     -v "$data:/data" -v koala-ca:/ca:ro -v "$wordlist:/wordlist:ro" \
-    -e KOALA_AGENT="${CLAUDECODE:-}" -e KOALA_COLOR="$color" \
+    -e KOALA_AGENT="${CLAUDECODE:-}" -e KOALA_COLOR="$color" -e TZ="$zone" \
     -e SSL_CERT_FILE="$ca" -e CURL_CA_BUNDLE="$ca" "$image" "$@"
+}
+
+# misused <koala arguments>: the CLI says what is missing and shows the usage.
+misused() {
+  run none "$@" || exit 2
+  exit 2
 }
 
 # The program the running proxy serves, or nothing.
@@ -80,7 +97,8 @@ proxy_up() {
   run none gate "$program"
   current=$(serving)
   [ "$current" = "$program" ] && return
-  [ -z "$current" ] || die "the proxy serves another program, run: koala stop"
+  [ -z "$current" ] ||
+    die "the proxy serves $current, run: koala proxy stop"
   podman rm -f -i koala-proxy >/dev/null
   podman network exists koala-internal ||
     podman network create --internal koala-internal >/dev/null
@@ -117,7 +135,6 @@ install)
     say "2" "zsh completion: add $here/completions to your fpath"
   fi
   ;;
-stop) proxy_down ;;
 uninstall)
   podman rm -f -i koala-proxy >/dev/null
   podman rmi -f -i "$image" >/dev/null
@@ -132,52 +149,59 @@ uninstall)
   say "1;33" "Program data is NOT deleted, it is still in $data"
   ;;
 proxy)
-  proxy_up
-  say "1;32" "✔ scope proxy for $program: http://127.0.0.1:$port"
+  case $action in
+  start)
+    [ -n "$program" ] || misused "$@"
+    proxy_up
+    say "1;32" "✔ scope proxy for $program: http://127.0.0.1:$port"
+    ;;
+  stop) proxy_down ;;
+  *) run none "$@" ;;
+  esac
   ;;
 recon)
+  [ $# -eq 2 ] || misused "$@"
   proxy_up
   run koala-egress subs "$program"
   run koala-internal probe "$program"
   ;;
 fuzz)
-  wordlist=$(realpath "${4:?usage: koala fuzz <program> <url> <wordlist>}")
+  [ $# -eq 4 ] || misused "$@"
+  [ -f "$4" ] || die "no such wordlist: $4"
+  wordlist=$(realpath "$4")
   proxy_up
   run koala-internal "$@"
   ;;
 crawl | http)
+  [ $# -ge 3 ] || misused "$@"
   proxy_up
   run koala-internal "$@"
   ;;
 notes)
-  stdin=true
-  run none "$@"
+  [ "$action" = edit ] && [ -n "$program" ] && [ $# -le 4 ] || {
+    stdin=true
+    run none "$@"
+    exit
+  }
+  # The editor is yours and runs on the host, on the note itself.
+  [ "$tty" = true ] && [ -z "${CLAUDECODE:-}" ] ||
+    die "notes edit opens your editor: run it yourself, in a terminal"
+  run none gate "$program"
+  case ${4:-} in
+  */* | .*) die "'$4' is a path, give a file name, see: koala notes list $program" ;;
+  esac
+  mkdir -p "$data/$program/notes"
+  # shellcheck disable=SC2086 # EDITOR may carry options
+  exec ${EDITOR:-vi} "$data/$program/notes/${4:-}"
   ;;
 remove)
   run none "$@"
   # A proxy left on a deleted sheet would only refuse everything.
   [ "$(serving)" != "$program" ] || proxy_down
   ;;
-edit)
-  # The editor is yours and runs on the host, on the note itself.
-  [ "$tty" = true ] && [ -z "${CLAUDECODE:-}" ] ||
-    die "koala edit opens your editor, run it in a terminal"
-  run none gate "$program"
-  case ${3:-} in
-  */* | .*) die "give a file name, see: koala notes $program" ;;
-  esac
-  mkdir -p "$data/$program/notes"
-  # shellcheck disable=SC2086 # EDITOR may carry options
-  exec ${EDITOR:-vi} "$data/$program/notes/${3:-}"
-  ;;
-path)
-  # Prints the host folder, for: cd "$(koala path <program>)". No container.
-  [ -z "${CLAUDECODE:-}" ] || die "koala path is for your shell, not an agent"
-  [ -f "$data/$program/program.toml" ] || die "unknown program, run: koala new $program"
-  printf '%s\n' "$data/$program"
-  ;;
 info)
   run none "$@"
+  say "2" "  folder: $data/$program"
   if [ "$(serving)" = "$program" ]; then
     say "32" "  proxy running: http://127.0.0.1:$port"
   else

@@ -39,18 +39,27 @@ HELP = (
         (
             ("new <program>", "create the program sheet, step by step"),
             ("list", "list your program sheets"),
-            ("info <program>", "show a sheet, its files and its proxy"),
+            ("info <program>", "show a sheet, its folder, files and proxy"),
             ("check <program> <target>", "tell whether a target is in scope"),
             ("allow <program>", "let the pages reach what the proxy refused"),
-            ("edit <program> [file]", "open a note, or the notes folder, in $EDITOR"),
-            ("path <program>", 'print the data folder, for: cd "$(koala path x)"'),
-            ("notes <program> [file]", "list notes and findings, or print one"),
-            (
-                "notes <program> <file> --append",
-                "add stdin to a note (--write replaces)",
-            ),
-            ("runs <program> [file]", "list saved results, or print one"),
             ("remove <program>", "delete a program: sheet, results and notes"),
+        ),
+    ),
+    (
+        "Notes of a program",
+        (
+            ("notes list <program>", "list its notes and findings"),
+            ("notes show <program> <file>", "print a note"),
+            ("notes edit <program> [file]", "open a note, or the folder, in $EDITOR"),
+            ("notes add <program> <file>", "add stdin to the end of a note"),
+            ("notes write <program> <file>", "replace a note with stdin"),
+        ),
+    ),
+    (
+        "Results of a program",
+        (
+            ("runs list <program>", "list its saved results"),
+            ("runs show <program> <file>", "print a result, e.g. proxy.jsonl"),
         ),
     ),
     (
@@ -63,8 +72,14 @@ HELP = (
                 "look for paths with ffuf (FUZZ keyword)",
             ),
             ("http <program> <url> [curl options]", "send one request with curl"),
-            ("proxy <program>", "start the proxy, e.g. as Burp's upstream"),
-            ("stop", "stop the proxy"),
+        ),
+    ),
+    (
+        "Scope proxy",
+        (
+            ("proxy start <program>", "start the proxy, e.g. as Burp's upstream"),
+            ("proxy stop", "stop the proxy"),
+            ("proxy log <program> [--follow]", "show what it let through or refused"),
         ),
     ),
     (
@@ -77,6 +92,28 @@ HELP = (
         ),
     ),
 )
+
+# One example for the commands whose arguments are not obvious.
+EXAMPLES = {
+    "new": "koala new acme",
+    "check": "koala check acme https://app.acme.com/api",
+    "notes show": "koala notes show acme idor.md",
+    "notes add": "koala notes add acme idor.md < draft.md",
+    "notes write": "koala notes write acme idor.md < draft.md",
+    "runs show": "koala runs show acme proxy.jsonl",
+    "crawl": "koala crawl acme https://app.acme.com/",
+    "fuzz": "koala fuzz acme https://app.acme.com/FUZZ words.txt",
+    "http": "koala http acme https://app.acme.com/api/me -H 'Accept: */*'",
+    "proxy start": "koala proxy start acme",
+}
+
+
+class Usage(Exception):
+    """A command line that does not fit the help: what is wrong, for which words."""
+
+    def __init__(self, message, words=()):
+        super().__init__(message)
+        self.words = list(words)
 
 
 def paint(text, *codes):
@@ -158,6 +195,72 @@ def usage():
         "Program data: ~/.local/share/koala/<program>/ (program.toml, runs/, notes/)",
     ):
         print(paint(line, DIM))
+
+
+def forms(words):
+    """The help's command forms that start with these words, as (words, arguments)."""
+    found = []
+    for _, commands in HELP:
+        for form, _ in commands:
+            tokens = form.split()
+            cut = next(
+                (at for at, token in enumerate(tokens) if token[0] in "<["), len(tokens)
+            )
+
+            if tokens[: len(words)] == list(words):
+                found.append((tokens[:cut], tokens[cut:]))
+
+    return found
+
+
+def validate(words):
+    """Checks a command line against the help, the one list of command forms."""
+    group = forms(words[:1])
+
+    if not group:
+        raise Usage(f"unknown command {words[0]!r}", ["help"])
+
+    match = [form for form in group if words[: len(form[0])] == form[0]]
+
+    if not match:
+        actions = ", ".join(literal[1] for literal, _ in group)
+        given = f"has no action {words[1]!r}" if words[1:] else "needs an action"
+        raise Usage(f"{words[0]} {given}, one of: {actions}", words[:1])
+
+    literal, arguments = match[0]
+    required = [token for token in arguments if token.startswith("<")]
+    given = [word for word in words[len(literal) :] if not word.startswith("-")]
+    name = " ".join(literal)
+    extra = []
+
+    if len(given) < len(required):
+        missing = " and ".join(required[len(given) :])
+        raise Usage(f"{name} is missing {missing}", literal)
+    # Forms with options or free arguments are left to the parser.
+    if all(re.fullmatch(r"<\w+>|\[\w+\]", token) for token in arguments):
+        extra = words[len(literal) + len(arguments) :][:1]
+
+    if extra:
+        extra = extra[0]
+        raise Usage(f"{name} takes no {extra!r}", literal)
+
+
+def report(problem, words=()):
+    """Every koala error, in one shape, on stderr.
+
+    koala: <problem>
+    usage: koala <form>      for each form of the command, when it was misused
+    example: koala ...       when the help has one
+    """
+    print(paint("koala:", BOLD, RED), problem, file=sys.stderr)
+
+    for literal, arguments in forms(words) if words else ():
+        form = " ".join(["koala", *literal, *arguments])
+        print(paint("usage:", DIM), form, file=sys.stderr)
+
+    example = EXAMPLES.get(" ".join(words))
+    if example:
+        print(paint(f"example: {example}", DIM), file=sys.stderr)
 
 
 def interactive():
