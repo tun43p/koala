@@ -9,6 +9,7 @@ import sys
 import tarfile
 import time
 import urllib.request
+from collections import Counter
 
 from koala.programs import WORDLISTS, automated, folder, load
 from koala.scope import WEB_PORTS, ScopeError
@@ -160,8 +161,23 @@ def fuzz(args):
         stdout=subprocess.DEVNULL,
     )
 
-    for hit in json.loads(out.read_text())["results"]:
-        print(status(hit["status"]), paint(f"{hit['length']:>7}", DIM), hit["url"])
+    hits = json.loads(out.read_text())["results"]
+
+    # A site that answers every path alike buries the real hits: hide that answer.
+    def shape(hit):
+        return hit["status"], hit["length"], hit["words"]
+
+    shapes = Counter(map(shape, hits))
+    common, count = shapes.most_common(1)[0] if hits else (None, 0)
+    noise = count > 10 and count * 2 > len(hits)
+
+    for hit in hits:
+        if not noise or shape(hit) != common:
+            print(status(hit["status"]), paint(f"{hit['length']:>7}", DIM), hit["url"])
+
+    if noise:
+        same = f"{count} identical answers hidden ({common[0]}, {common[1]} bytes)"
+        print(paint(f"{same}: the site answers any path that way", DIM))
 
     saved(out)
 
