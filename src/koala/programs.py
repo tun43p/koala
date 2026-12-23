@@ -13,7 +13,10 @@ from pathlib import Path
 from koala.scope import Program, ScopeError
 from koala.ui import BOLD, DIM, GREEN, RED, YELLOW, ask, interactive, paint, switch
 
-DATA = Path(os.environ.get("KOALA_DATA", "/data"))
+# Program sheets, results and notes; word lists live beside them.
+ROOT = Path(os.environ.get("KOALA_DATA", "/data"))
+DATA = ROOT / "programs"
+WORDLISTS = ROOT / "wordlists"
 
 
 def folder(name):

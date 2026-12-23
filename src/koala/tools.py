@@ -2,11 +2,15 @@
 
 import datetime
 import json
+import re
+import shutil
 import subprocess
 import sys
+import tarfile
 import time
+import urllib.request
 
-from koala.programs import automated, folder, load
+from koala.programs import WORDLISTS, automated, folder, load
 from koala.scope import WEB_PORTS, ScopeError
 from koala.ui import BOLD, DIM, GREEN, YELLOW, paint, status
 
@@ -145,6 +149,51 @@ def fuzz(args):
         print(status(hit["status"]), paint(f"{hit['length']:>7}", DIM), hit["url"])
 
     saved(out)
+
+
+def wordlists(args):
+    """Word lists for koala fuzz: list them, or download a GitHub repository."""
+    WORDLISTS.mkdir(parents=True, exist_ok=True)
+
+    if args.action == "list":
+        names = sorted(path.name + "/" * path.is_dir() for path in WORDLISTS.iterdir())
+
+        if not names:
+            hint = "no word list yet, see: koala wordlists add"
+            print(paint(hint, DIM), file=sys.stderr)
+
+        print(*names, sep="\n", end="\n" if names else "")
+        return
+
+    page = re.fullmatch(
+        r"https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?", args.url
+    )
+
+    if not page:
+        raise ScopeError(
+            "give a GitHub repository, as https://github.com/<owner>/<name>"
+        )
+
+    target = WORDLISTS / page[2]
+    print(paint(f"downloading {page[1]}/{page[2]}, this can take a while", DIM))
+
+    # The default branch as one archive, unpacked without its top folder.
+    archive = f"https://github.com/{page[1]}/{page[2]}/archive/HEAD.tar.gz"
+    with (
+        urllib.request.urlopen(archive) as response,
+        tarfile.open(fileobj=response, mode="r|gz") as tar,
+    ):
+        shutil.rmtree(target, ignore_errors=True)
+        count = 0
+
+        for member in tar:
+            member.name = member.name.partition("/")[2]
+
+            if member.name:
+                tar.extract(member, target, filter="data")
+                count += member.isfile()
+
+    print(paint(f"✔ saved {count} files in wordlists/{target.name}", BOLD, GREEN))
 
 
 def http(args):

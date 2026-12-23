@@ -17,6 +17,7 @@ commands=(
   'crawl:crawl an application with katana'
   'fuzz:look for paths with ffuf'
   'http:send one request with curl'
+  'wordlists:list the word lists, or download a GitHub repository'
   'proxy:start or stop the scope proxy, or show its log'
   'install:build the image, link koala and this completion'
   'build:rebuild the image after a code change'
@@ -25,7 +26,7 @@ commands=(
 )
 # Groups name their action before the program.
 local -A actions
-actions=(proxy 'start stop log' notes 'list show edit add write' runs 'list show')
+actions=(proxy 'start stop log' notes 'list show edit add write' runs 'list show' wordlists 'list add')
 
 if ((CURRENT == 2)); then
   _describe -t commands command commands
@@ -34,14 +35,14 @@ fi
 case $words[2] in
 new | list | install | build | uninstall | help) return 1 ;;
 esac
-programs=($data/*/program.toml(N:h:t))
+programs=($data/programs/*/program.toml(N:h:t))
 if (($+actions[$words[2]])); then
   case $CURRENT:$words[2]:$words[3] in
   3:*) compadd ${=actions[$words[2]]} ;;
-  4:proxy:stop) return 1 ;;
+  4:proxy:stop | 4:wordlists:*) return 1 ;;
   4:*) _describe -t programs program programs ;;
-  5:notes:(show|edit|add|write)) _files -W $data/$words[4]/notes ;;
-  5:runs:show) _files -W $data/$words[4]/runs ;;
+  5:notes:(show|edit|add|write)) _files -W $data/programs/$words[4]/notes ;;
+  5:runs:show) _files -W $data/programs/$words[4]/runs ;;
   5:proxy:log) compadd -- --follow ;;
   *) return 1 ;;
   esac
@@ -53,6 +54,9 @@ if ((CURRENT == 3)); then
 fi
 case $words[2]:$CURRENT in
 crawl:5) compadd -- --depth ;;
-fuzz:5) _files ;;
+fuzz:5)
+  _files -W $data/wordlists
+  _files
+  ;;
 *) return 1 ;;
 esac

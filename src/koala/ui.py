@@ -69,9 +69,16 @@ HELP = (
             ("crawl <program> <url> [--depth N]", "crawl an application with katana"),
             (
                 "fuzz <program> <url> <wordlist>",
-                "look for paths with ffuf (FUZZ keyword)",
+                "look for paths with ffuf, wordlist: a file or a name",
             ),
             ("http <program> <url> [curl options]", "send one request with curl"),
+        ),
+    ),
+    (
+        "Word lists",
+        (
+            ("wordlists list", "list the word lists koala fuzz can take by name"),
+            ("wordlists add <url>", "download a GitHub repository of word lists"),
         ),
     ),
     (
@@ -102,9 +109,10 @@ EXAMPLES = {
     "notes write": "koala notes write acme idor.md < draft.md",
     "runs show": "koala runs show acme proxy.jsonl",
     "crawl": "koala crawl acme https://app.acme.com/",
-    "fuzz": "koala fuzz acme https://app.acme.com/FUZZ words.txt",
+    "fuzz": "koala fuzz acme https://app.acme.com/FUZZ SecLists/Discovery/Web-Content/common.txt",
     "http": "koala http acme https://app.acme.com/api/me -H 'Accept: */*'",
     "proxy start": "koala proxy start acme",
+    "wordlists add": "koala wordlists add https://github.com/danielmiessler/SecLists",
 }
 
 

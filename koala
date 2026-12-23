@@ -107,7 +107,7 @@ proxy_up() {
   podman run -d --pull=never --name koala-proxy --label koala.program="$program" \
     --cap-drop=ALL --security-opt=no-new-privileges \
     --network koala-internal --network koala-egress \
-    -p "127.0.0.1:$port:8080" -v "$data/$program:/program" -v koala-ca:/ca \
+    -p "127.0.0.1:$port:8080" -v "$data/programs/$program:/program" -v koala-ca:/ca \
     -e KOALA_SHEET=/program/program.toml --entrypoint mitmdump "$image" \
     -s /app/src/koala/proxy.py --set confdir=/ca --set ssl_insecure=true \
     --listen-port 8080 >/dev/null
@@ -167,8 +167,14 @@ recon)
   ;;
 fuzz)
   [ $# -eq 4 ] || misused "$@"
-  [ -f "$4" ] || die "no such wordlist: $4"
-  wordlist=$(realpath "$4")
+  # A file, or the name of a list in the wordlists folder.
+  if [ -f "$4" ]; then
+    wordlist=$(realpath "$4")
+  elif [ -f "$data/wordlists/$4" ]; then
+    wordlist=$data/wordlists/$4
+  else
+    die "no such word list: $4, see: koala wordlists list"
+  fi
   proxy_up
   run koala-internal "$@"
   ;;
@@ -190,9 +196,19 @@ notes)
   case ${4:-} in
   */* | .*) die "'$4' is a path, give a file name, see: koala notes list $program" ;;
   esac
-  mkdir -p "$data/$program/notes"
+  mkdir -p "$data/programs/$program/notes"
   # shellcheck disable=SC2086 # EDITOR may carry options
-  exec ${EDITOR:-vi} "$data/$program/notes/${4:-}"
+  exec ${EDITOR:-vi} "$data/programs/$program/notes/${4:-}"
+  ;;
+wordlists)
+  network=none
+  # Fetching a list is the one thing here that needs the Internet.
+  if [ "${2:-}" = add ] && [ $# -eq 3 ]; then
+    network=koala-egress
+    podman network exists koala-egress ||
+      podman network create koala-egress >/dev/null
+  fi
+  run "$network" "$@"
   ;;
 remove)
   run none "$@"
@@ -201,7 +217,7 @@ remove)
   ;;
 info)
   run none "$@"
-  say "2" "  folder: $data/$program"
+  say "2" "  folder: $data/programs/$program"
   if [ "$(serving)" = "$program" ]; then
     say "32" "  proxy running: http://127.0.0.1:$port"
   else

@@ -15,9 +15,9 @@ cleanup() {
 }
 trap cleanup EXIT
 cleanup
-mkdir -p "$KOALA_DATA/demo"
+mkdir -p "$KOALA_DATA/programs/demo" "$KOALA_DATA/wordlists"
 
-cat >"$KOALA_DATA/demo/program.toml" <<SHEET
+cat >"$KOALA_DATA/programs/demo/program.toml" <<SHEET
 automation_allowed = true
 ai_allowed = true
 in_scope = ["app.koala.test"]
@@ -26,7 +26,7 @@ allowed = ["evil.koala.test/static", "evil.koala.test/service"]
 rate = 2
 headers = ["X-Bug-Bounty: koala-e2e"]
 SHEET
-printf 'a\nhidden\nnope\nbilling\n%%62illing\n/billing\n' >"$KOALA_DATA/words.txt"
+printf 'a\nhidden\nnope\nbilling\n%%62illing\n/billing\n' >"$KOALA_DATA/wordlists/words.txt"
 
 # One container plays the in-scope host and the out-of-scope one, so a request
 # that escapes the scope shows up in its log.
@@ -47,7 +47,7 @@ raw() {
 ./koala crawl demo http://app.koala.test/
 # Two tools at once: the rate is shared, not per tool.
 ./koala crawl demo https://app.koala.test/ &
-./koala fuzz demo https://app.koala.test/FUZZ "$KOALA_DATA/words.txt"
+./koala fuzz demo https://app.koala.test/FUZZ words.txt
 wait
 # A followed redirect is fine inside the scope and refused outside it.
 ./koala http demo http://app.koala.test/redirect-in -L -o /dev/null

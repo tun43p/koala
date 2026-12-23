@@ -54,7 +54,9 @@ koala list                                      # your program sheets
 koala check acme https://app.acme.com/login     # in scope or not
 koala recon acme                                # subfinder, scope filter, httpx
 koala crawl acme https://app.acme.com/          # katana
-koala fuzz acme https://app.acme.com/FUZZ words.txt  # ffuf
+koala fuzz acme https://app.acme.com/FUZZ words.txt  # ffuf, a file or a word list
+koala wordlists add https://github.com/danielmiessler/SecLists  # download lists
+koala wordlists list                            # the lists fuzz finds by name
 koala http acme https://app.acme.com/api -X POST -d 'a=1'  # one curl request
 koala runs list acme                            # list saved results
 koala runs show acme proxy.jsonl                # every request sent or refused
@@ -72,10 +74,17 @@ koala uninstall                                 # remove koala from Podman
 koala help                                      # every command, in colours
 ```
 
-Program data lives in `~/.local/share/koala/<program>/`, outside this public
-repository: even the existence of a private program is confidential. It holds
-`program.toml`, `runs/` (tool results and the proxy log) and `notes/` (your
-notes and findings, plain files you can edit directly).
+Program data lives in `~/.local/share/koala/programs/<program>/`, outside this
+public repository: even the existence of a private program is confidential. It
+holds `program.toml`, `runs/` (tool results and the proxy log) and `notes/`
+(your notes and findings, plain files you can edit directly).
+
+Word lists live beside it, in `~/.local/share/koala/wordlists/`.
+`koala wordlists add` downloads a whole GitHub repository there, in a folder of
+its name; a second download replaces it. `koala fuzz` takes a file, or a path
+inside that folder such as `SecLists/Discovery/Web-Content/common.txt`, which
+Tab completes. Lists built from a program's own paths belong there too, never in
+this repository.
 
 Output is coloured in a terminal and plain when piped or when `NO_COLOR` is set.
 

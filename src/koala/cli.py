@@ -8,7 +8,7 @@ import tomllib
 from koala.programs import check, gate, info, log, notes, programs, remove, runs
 from koala.scope import ScopeError
 from koala.sheet import allow, new
-from koala.tools import crawl, fuzz, http, probe, subs
+from koala.tools import crawl, fuzz, http, probe, subs, wordlists
 from koala.ui import Usage, report, usage, validate
 
 # What each command runs, and the arguments that follow its words.
@@ -29,6 +29,8 @@ COMMANDS = {
     "fuzz": (fuzz, ["program", "url", "wordlist"]),
     "http": (http, ["program", "url"]),
     "proxy log": (log, ["program"]),
+    "wordlists list": (wordlists, []),
+    "wordlists add": (wordlists, ["url"]),
 }
 # Steps the launcher runs for its own commands; they are not in the help.
 INTERNAL = {
