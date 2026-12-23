@@ -13,6 +13,7 @@ KEYS = {
     "in_scope",
     "out_of_scope",
     "allowed",
+    "ignored",
     "rate",
     "headers",
 }
@@ -105,6 +106,7 @@ class Program:
         self.include = [Rule(entry) for entry in config.get("in_scope", [])]
         self.exclude = [Rule(entry) for entry in config.get("out_of_scope", [])]
         self.allowed = [Rule(entry) for entry in config.get("allowed", [])]
+        self.ignored = [Rule(entry) for entry in config.get("ignored", [])]
         self.rate = config.get("rate", 2)
         self.headers = dict(self.header(line) for line in config.get("headers", []))
 

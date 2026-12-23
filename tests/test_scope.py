@@ -120,6 +120,19 @@ class Scope(unittest.TestCase):
         self.assertTrue(sheet.host_in_scope("sso.example.org", 443))
         self.assertFalse(sheet.host_in_scope("other.example.net", 443))
 
+    def test_ignored(self):
+        sheet = program(
+            'in_scope = ["a.test"]\nignored = ["stats.test", "a.test/ads"]\n'
+        )
+        self.assertEqual(
+            [rule.entry for rule in sheet.ignored], ["stats.test", "a.test/ads"]
+        )
+        # Ignoring only silences koala allow: it never widens or narrows the scope.
+        self.assertIsNone(sheet.passes("https://stats.test/x"))
+        self.assertEqual(sheet.passes("https://a.test/ads/1"), "scope")
+        with self.assertRaises(ScopeError):
+            program('ignored = ["a b"]\n')
+
     def test_sheet_round_trip(self):
         values = {
             "url": 'https://example.com/program "x"',

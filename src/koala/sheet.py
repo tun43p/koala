@@ -40,6 +40,8 @@ out_of_scope = {out_of_scope}
 # Not targets: what the pages need to work (scripts, fonts, an API, a login).
 # Never test them. Pick them with: koala allow <program>
 allowed = {allowed}
+# Refused in koala allow, no longer proposed. Remove an entry to see it again.
+ignored = {ignored}
 
 # Requests per second, enforced by the proxy across all tools.
 rate = {rate}
@@ -58,6 +60,7 @@ def sheet(**values):
         "in_scope": [],
         "out_of_scope": [],
         "allowed": [],
+        "ignored": [],
         "rate": 2,
         "headers": [],
     }
@@ -137,7 +140,9 @@ def candidates(program, log):
 
         name = (host if port in WEB_PORTS else f"{host}:{port}") + path.rstrip("/")
 
-        if program.covers(name, [Rule(name)]):  # not excluded
+        ignored = any(rule.matches(parse(name)) for rule in program.ignored)
+
+        if not ignored and program.covers(name, [Rule(name)]):  # not excluded
             paths[name] = paths.get(name, 0) + 1
 
     # Several paths under one first folder are proposed as that folder.
@@ -162,8 +167,19 @@ def related(entry, name):
     return entry
 
 
+def store(text, key, entries):
+    """The sheet with a list replaced where it stands, or added at the end."""
+    line = f"{key} = {json.dumps(entries)}"
+    new, count = re.subn(rf"(?ms)^{key}\s*=\s*\[.*?\]$", lambda _: line, text)
+
+    return new if count else f"{text.rstrip()}\n\n{line}\n"
+
+
 def allow(args):
-    """Lists what the proxy refused; only a person adds any of it to the sheet."""
+    """Lists what the proxy refused; only a person adds any of it to the sheet.
+
+    A refusal is remembered in the sheet too, so that it is not asked again.
+    """
     program = load(args.program)
     file = folder(args.program) / "program.toml"
     text = file.read_text()
@@ -178,7 +194,7 @@ def allow(args):
         hint = "Allowed is reachable by every tool, and never a target. Keep it narrow."
         print(paint(hint, DIM))
 
-    added = []
+    added, ignored = [], []
     for name, count in refused:
         if any(Rule(entry).matches(parse(name)) for entry in added):
             continue  # a wider entry typed just before covers it
@@ -197,14 +213,15 @@ def allow(args):
             )
         elif answer in ("y", "yes"):
             added.append(name)
+        else:
+            ignored.append(name)
 
-    if not added:
+    if not added and not ignored:
         return
 
-    # Replace the key where it stands, or add it to a sheet without one.
-    line = f"allowed = {json.dumps(current + added)}"
-    new, count = re.subn(r"(?ms)^allowed\s*=\s*\[.*?\]$", lambda _: line, text)
-    new = new if count else f"{text.rstrip()}\n\n{line}\n"
+    before = [rule.entry for rule in program.ignored]
+    new = store(text, "allowed", current + added)
+    new = store(new, "ignored", before + ignored) if ignored else new
     file.write_text(new)
 
     try:
@@ -213,10 +230,5 @@ def allow(args):
         file.write_text(text)
         raise
 
-    print(
-        paint(
-            f"✔ {len(added)} added, the sheet allows {len(current + added)}",
-            BOLD,
-            GREEN,
-        )
-    )
+    done = f"✔ {len(added)} added, {len(ignored)} ignored from now on"
+    print(paint(done, BOLD, GREEN))
