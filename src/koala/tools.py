@@ -72,7 +72,14 @@ def probe(args):
 
     run(
         ["httpx", "-duc", "-silent", "-json", "-title", "-tech-detect"]
-        + ["-status-code", "-location", "-t", "1", "-rl", str(program.rate)]
+        + [
+            "-status-code",
+            "-location",
+            "-t",
+            str(program.rate),
+            "-rl",
+            str(program.rate),
+        ]
         + ["-proxy", PROXY, "-l", str(targets), "-o", str(out)],
         stdout=subprocess.DEVNULL,
     )
@@ -110,7 +117,7 @@ def crawl(args):
 
     run(
         ["katana", "-duc", "-silent", "-u", args.url, "-d", str(args.depth), "-jc"]
-        + ["-dr", "-c", "1", "-p", "1", "-rl", str(program.rate)]
+        + ["-dr", "-c", str(program.rate), "-p", "1", "-rl", str(program.rate)]
         + ["-proxy", PROXY, "-o", str(out)],
         stdout=subprocess.DEVNULL,
     )
@@ -139,7 +146,15 @@ def fuzz(args):
 
     # No -ac: its calibration requests ignore -rate.
     run(
-        ["ffuf", "-noninteractive", "-s", "-t", "1", "-rate", str(program.rate)]
+        [
+            "ffuf",
+            "-noninteractive",
+            "-s",
+            "-t",
+            str(program.rate),
+            "-rate",
+            str(program.rate),
+        ]
         + ["-x", PROXY, "-u", args.url, "-w", WORDLIST]
         + ["-fr", "koala: blocked", "-of", "json", "-o", str(out)],
         stdout=subprocess.DEVNULL,
