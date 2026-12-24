@@ -11,6 +11,7 @@ commands=(
   'check:tell whether a target is in scope'
   'allow:let the pages reach what the proxy refused'
   'remove:delete a program: sheet, results and notes'
+  'rules:download, show, write or translate the rules of a program'
   'notes:list, show, edit, add to or write the notes of a program'
   'runs:list or show the saved results of a program'
   'recon:passive subdomains, scope filter, probe'
@@ -26,7 +27,7 @@ commands=(
 )
 # Groups name their action before the program.
 local -A actions
-actions=(proxy 'start stop log' notes 'list show edit add write' runs 'list show' wordlists 'list add')
+actions=(proxy 'start stop log' rules 'fetch show write frenchify' notes 'list show edit add write' runs 'list show' wordlists 'list add')
 
 if ((CURRENT == 2)); then
   _describe -t commands command commands

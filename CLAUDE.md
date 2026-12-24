@@ -27,6 +27,10 @@ ethical points, up to a ban.
   repository. Never read or edit it directly: use
   `./koala runs list|show <program>` for results and
   `./koala notes list|show <program>` for notes and findings.
+- Read the rules of a program before helping on it:
+  `./koala rules show <program>`. `rules fetch` downloads them from the public
+  YesWeHack page; `rules write` is the user's. They never widen the sheet.
+  `rules/rules.fr.md` is a machine translation: decide on the English text.
 - Notes are shared with the user. Add with `./koala notes add <program> <file>`;
   use `notes write` only on a file you created or when the user asks, since it
   replaces the content. `notes edit` opens the user's editor: it is not for you.

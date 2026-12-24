@@ -46,6 +46,15 @@ HELP = (
         ),
     ),
     (
+        "Rules of a program",
+        (
+            ("rules fetch <program>", "download the rules of a public program"),
+            ("rules show <program>", "print its rules"),
+            ("rules write <program>", "replace its rules with stdin"),
+            ("rules frenchify <program>", "translate them to French with Claude"),
+        ),
+    ),
+    (
         "Notes of a program",
         (
             ("notes list <program>", "list its notes and findings"),
@@ -104,6 +113,7 @@ HELP = (
 EXAMPLES = {
     "new": "koala new acme",
     "check": "koala check acme https://app.acme.com/api",
+    "rules write": "pbpaste | koala rules write acme",
     "notes show": "koala notes show acme idor.md",
     "notes add": "koala notes add acme idor.md < draft.md",
     "notes write": "koala notes write acme idor.md < draft.md",

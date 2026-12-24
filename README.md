@@ -51,6 +51,9 @@ change to the code, `koala build` rebuilds the image.
 ```bash
 koala new acme                                  # create the program sheet
 koala list                                      # your program sheets
+koala rules fetch acme                          # download the program's rules
+koala rules show acme                           # print them
+koala rules frenchify acme                      # translate them to French
 koala check acme https://app.acme.com/login     # in scope or not
 koala recon acme                                # subfinder, scope filter, httpx
 koala crawl acme https://app.acme.com/          # katana
@@ -78,6 +81,18 @@ Program data lives in `~/.local/share/koala/programs/<program>/`, outside this
 public repository: even the existence of a private program is confidential. It
 holds `program.toml`, `runs/` (tool results and the proxy log) and `notes/`
 (your notes and findings, plain files you can edit directly).
+
+`koala rules fetch` reads the `url` of the sheet and saves the page of a public
+YesWeHack program in `rules/`: `rules.md` holds the rules, the scopes, what
+qualifies and the reward grid, with its pictures in `rules/images/`. `koala new`
+does it once the sheet is filled in; a later download replaces the copy, and its
+`Source` section says when the program last changed. A private program needs
+your session, which koala does not have: paste its rules with
+`pbpaste | koala rules write acme`. `koala rules frenchify` writes
+`rules/rules.fr.md` with the `claude` CLI on your machine: Claude Haiku, in a
+session with no tool, no history and none of your settings. It sends the rules
+to an AI, so the sheet must have `ai_allowed = true`. The English text prevails.
+The copy is a reading aid: the sheet alone decides what koala lets through.
 
 Word lists live beside it, in `~/.local/share/koala/wordlists/`.
 `koala wordlists add` downloads a whole GitHub repository there, in a folder of

@@ -6,6 +6,7 @@ import sys
 import tomllib
 
 from koala.programs import check, gate, info, log, notes, programs, remove, runs
+from koala.rules import rules
 from koala.scope import ScopeError
 from koala.sheet import allow, new
 from koala.tools import crawl, fuzz, http, probe, subs, wordlists
@@ -19,6 +20,9 @@ COMMANDS = {
     "check": (check, ["program", "target"]),
     "allow": (allow, ["program"]),
     "remove": (remove, ["program"]),
+    "rules fetch": (rules, ["program"]),
+    "rules show": (rules, ["program"]),
+    "rules write": (rules, ["program"]),
     "notes list": (notes, ["program"]),
     "notes show": (notes, ["program", "file"]),
     "notes add": (notes, ["program", "file"]),
