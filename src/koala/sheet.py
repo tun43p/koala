@@ -114,9 +114,10 @@ def web_scopes(data):
     web, apps = [], []
 
     for scope in data.get("scopes") or []:
-        value = scope.get("scope") or ""
-        if value:
-            (web if scope.get("scope_type_name") in WEB_ASSETS else apps).append(value)
+        target = web if scope.get("scope_type_name") in WEB_ASSETS else apps
+        for value in rules.expand(scope.get("scope") or ""):
+            if value:
+                target.append(value)
 
     return web, apps
 
@@ -179,7 +180,14 @@ def interview():
         "in_scope": propose("In scope", scopes, Rule, False)
         + ask_list("In scope, e.g. app.example.com, *.example.com", Rule),
         "out_of_scope": propose(
-            "Out of scope", data.get("out_of_scope") or [], Rule, True
+            "Out of scope",
+            [
+                out
+                for entry in data.get("out_of_scope") or []
+                for out in rules.expand(entry)
+            ],
+            Rule,
+            True,
         )
         + ask_list("Out of scope, e.g. app.example.com/billing", Rule),
         "rate": ask("Requests per second", ask_rate, default=2),

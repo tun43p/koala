@@ -1,6 +1,6 @@
 import unittest
 
-from koala.rules import images, render, tidy
+from koala.rules import expand, images, render, tidy
 
 PAGE = {
     "title": "Demo",
@@ -37,6 +37,25 @@ PAGE = {
 
 
 class Rules(unittest.TestCase):
+    def test_expand(self):
+        # No group is left as-is.
+        self.assertEqual(expand("www.acme.com"), ["www.acme.com"])
+        # One group expands to each alternative, in order.
+        self.assertEqual(
+            expand("www.decathlon.(fr|ch|co.uk)/"),
+            ["www.decathlon.fr/", "www.decathlon.ch/", "www.decathlon.co.uk/"],
+        )
+        # A group at the start works too.
+        self.assertEqual(
+            expand("(api|auth).acme.com"),
+            ["api.acme.com", "auth.acme.com"],
+        )
+        # Several groups give the cartesian product.
+        self.assertEqual(
+            expand("(a|b).x.(io|net)"),
+            ["a.x.io", "a.x.net", "b.x.io", "b.x.net"],
+        )
+
     def test_images(self):
         # A picture's name comes from the page: it must stay a plain file name.
         self.assertEqual(

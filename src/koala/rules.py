@@ -16,9 +16,26 @@ from koala.ui import BOLD, GREEN, paint
 
 API = "https://api.yeswehack.com/programs/"
 PAGE = r"https://(?:www\.)?yeswehack\.com/programs/([\w-]+)/?"
+# YesWeHack writes a scope's alternatives as one group, e.g.
+# www.acme.(fr|de) or (api|auth).acme.com; each expands to a concrete entry.
+GROUP = re.compile(r"\(([^()]*)\)")
 # The reward grids of a program, by asset value, then the severities of each.
 GRIDS = ("default", "very_low", "low", "medium", "high", "critical")
 LEVELS = ("low", "medium", "high", "critical")
+
+
+def expand(entry):
+    """Expand a YesWeHack scope's (a|b|c) groups into concrete entries."""
+    match = GROUP.search(entry)
+    if not match:
+        return [entry]
+
+    before, after = entry[: match.start()], entry[match.end() :]
+    return [
+        expanded
+        for option in match.group(1).split("|")
+        for expanded in expand(before + option + after)
+    ]
 
 
 class Images(HTMLParser):

@@ -128,11 +128,13 @@ In a terminal, `koala new` asks for each field of the sheet, checks every scope
 entry and header as you type it, and writes `program.toml`. Given the page of a
 public YesWeHack program, it first reads what the page lists and proposes each
 scope, exclusion and required User-Agent: you keep or drop them one by one, then
-add your own. Only web targets (web applications, APIs, wildcards) are proposed;
-the page's mobile and desktop apps are listed apart, tested as apps and not
-through koala. Enter drops a target and keeps an exclusion. You can still edit
-the file afterwards. Run by an AI agent, or without a terminal, it creates the
-sheet empty with both switches off.
+add your own. A scope written with YesWeHack's alternation syntax, such as
+`www.acme.(fr|de)` or `(api|auth).acme.com`, is expanded to one concrete entry
+each. Only web targets (web applications, APIs, wildcards) are proposed; the
+page's mobile and desktop apps are listed apart, tested as apps and not through
+koala. Enter drops a target and keeps an exclusion. You can still edit the file
+afterwards. Run by an AI agent, or without a terminal, it creates the sheet
+empty with both switches off.
 
 ```toml
 automation_allowed = false  # true once the rules allow automated tools
