@@ -103,6 +103,24 @@ JOURNAL = """\
 """
 
 
+# Asset types koala can send traffic to; the rest (mobile and desktop
+# applications, their store and repository links) are tested as apps, not
+# through the proxy, so koala never proposes them as a scope.
+WEB_ASSETS = {"Web application", "API", "Wildcard"}
+
+
+def web_scopes(data):
+    """Split the page's scopes into (proxy web targets, app assets)."""
+    web, apps = [], []
+
+    for scope in data.get("scopes") or []:
+        value = scope.get("scope") or ""
+        if value:
+            (web if scope.get("scope_type_name") in WEB_ASSETS else apps).append(value)
+
+    return web, apps
+
+
 def readable(entries, check):
     """Splits what a program page lists into rules koala reads and the rest."""
     good, rest = [], []
@@ -147,8 +165,13 @@ def interview():
     print(paint("Answer from the program page. Enter keeps a default.", DIM))
     url = ask("Program page URL")
     data = page(url)
-    scopes = [scope.get("scope") or "" for scope in data.get("scopes") or []]
+    scopes, apps = web_scopes(data)
     agent = [f"User-Agent: {data['user_agent']}"] if data.get("user_agent") else []
+
+    if apps:
+        print(paint("Apps, tested as apps and not through koala:", BOLD))
+        for app in apps:
+            print(paint(f"  - {app}", DIM))
 
     # Enter refuses a target and keeps an exclusion: the safe side each time.
     values = {

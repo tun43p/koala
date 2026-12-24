@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from koala.scope import Program, Rule, ScopeError, mask
-from koala.sheet import readable, sheet
+from koala.sheet import readable, sheet, web_scopes
 
 SHEET = """
 in_scope = ["*.example.com", "api.other.io/v1", "dev.other.io:8443"]
@@ -141,6 +141,33 @@ class Scope(unittest.TestCase):
         )
         self.assertEqual(mask("https://a.test/x?q=tree"), "https://a.test/x?q=tree")
         self.assertEqual(mask("https://a.test/token/abc"), "https://a.test/token/abc")
+
+    def test_web_scopes(self):
+        # Only web targets become scope rules; apps are set aside, not proposed.
+        data = {
+            "scopes": [
+                {"scope": "api.acme.com", "scope_type_name": "API"},
+                {"scope": "*.acme.com", "scope_type_name": "Wildcard"},
+                {"scope": "www.acme.com", "scope_type_name": "Web application"},
+                {
+                    "scope": "https://play.google.com/store/apps/details?id=x",
+                    "scope_type_name": "Mobile application Android",
+                },
+                {
+                    "scope": "https://github.com/acme/app",
+                    "scope_type_name": "Application",
+                },
+            ]
+        }
+        web, apps = web_scopes(data)
+        self.assertEqual(web, ["api.acme.com", "*.acme.com", "www.acme.com"])
+        self.assertEqual(
+            apps,
+            [
+                "https://play.google.com/store/apps/details?id=x",
+                "https://github.com/acme/app",
+            ],
+        )
 
     def test_readable(self):
         # What a program page lists is only proposed when koala can read it.
