@@ -39,6 +39,7 @@ HELP = (
         (
             ("new <program>", "create the program sheet, step by step"),
             ("list", "list your program sheets"),
+            ("programs [slug]", "browse public YesWeHack programs, or show one"),
             ("info <program>", "show a sheet, its folder, files and proxy"),
             ("check <program> <target>", "tell whether a target is in scope"),
             ("allow <program>", "let the pages reach what the proxy refused"),

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tomllib
 
+from koala.catalog import browse
 from koala.programs import check, gate, info, log, notes, programs, remove, runs
 from koala.rules import rules
 from koala.scope import ScopeError
@@ -15,6 +16,7 @@ from koala.ui import Usage, report, usage, validate
 # What each command runs, and the arguments that follow its words.
 COMMANDS = {
     "new": (new, ["program"]),
+    "programs": (browse, []),
     "list": (programs, []),
     "info": (info, ["program"]),
     "check": (check, ["program", "target"]),
@@ -65,6 +67,8 @@ def parse(words):
     for argument in arguments:
         parser.add_argument(argument)
 
+    if function is browse:
+        parser.add_argument("slug", nargs="?")
     if function is crawl:
         parser.add_argument("--depth", type=int, default=2)
     if function is log:

@@ -43,9 +43,10 @@ ethical points, up to a ban.
   lists candidates for you; the user picks, and only the user can
   `koala remove`. What is allowed is never a target: do not test it, and through
   Burp send it nothing but what the page itself sends.
-- Private programs are confidential, their existence included. Never put a
-  program name, a target or a finding in a commit, an issue, a web search, a
-  memory or any other service.
+- `koala programs [slug]` browses the public program directory to help the user
+  choose a target; it is read-only and touches no sheet. Private programs are
+  confidential, their existence included. Never put a program name, a target or
+  a finding in a commit, an issue, a web search, a memory or any other service.
 
 ## Findings
 

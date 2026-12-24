@@ -51,6 +51,8 @@ change to the code, `koala build` rebuilds the image.
 ```bash
 koala new acme                                  # create the program sheet
 koala list                                      # your program sheets
+koala programs                                  # browse public YesWeHack programs
+koala programs dojo                             # one program's scopes and rewards
 koala rules fetch acme                          # download the program's rules
 koala rules show acme                           # print them
 koala rules frenchify acme                      # translate them to French
@@ -78,9 +80,11 @@ koala help                                      # every command, in colours
 ```
 
 Program data lives in `~/.local/share/koala/programs/<program>/`, outside this
-public repository: even the existence of a private program is confidential. It
-holds `program.toml`, `runs/` (tool results and the proxy log), `notes/` (your
-notes and findings, plain files you can edit directly, starting with a
+public repository: even the existence of a private program is confidential.
+`koala programs` browses the public program directory (rewards, scopes, a
+description) to help you pick one; `koala programs <slug>` shows a single one.
+It holds `program.toml`, `runs/` (tool results and the proxy log), `notes/`
+(your notes and findings, plain files you can edit directly, starting with a
 `journal.md` to fill in) and `captures/` (your screenshots and other evidence).
 The proxy log never holds a secret: the value of a URL parameter that looks like
 one (`token`, `code`, `key`...) is written as `***`.

@@ -7,6 +7,7 @@ local -a commands programs
 commands=(
   'new:create the program sheet, step by step'
   'list:list your program sheets'
+  'programs:browse public YesWeHack programs, or show one'
   'info:show a sheet, its folder, files and proxy'
   'check:tell whether a target is in scope'
   'allow:let the pages reach what the proxy refused'
@@ -34,7 +35,7 @@ if ((CURRENT == 2)); then
   return
 fi
 case $words[2] in
-new | list | install | build | uninstall | help) return 1 ;;
+new | programs | list | install | build | uninstall | help) return 1 ;;
 esac
 programs=($data/programs/*/program.toml(N:h:t))
 if (($+actions[$words[2]])); then

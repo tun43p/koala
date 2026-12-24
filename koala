@@ -214,6 +214,10 @@ notes)
   # shellcheck disable=SC2086 # EDITOR may carry options
   exec ${EDITOR:-vi} "$data/programs/$program/notes/${4:-}"
   ;;
+programs)
+  egress
+  run koala-egress "$@"
+  ;;
 wordlists)
   network=none
   # Fetching a list is the one thing here that needs the Internet.
