@@ -224,13 +224,13 @@ wordlists)
   run "$network" "$@"
   ;;
 new)
-  run none "$@"
-  # A YesWeHack page in the sheet: its rules come along.
-  if grep -qs '^url = "https://[w.]*yeswehack\.com/programs/' \
-    "$data/programs/$program/program.toml"; then
+  network=none
+  # A person's sheet starts from the program page, read on the Internet.
+  if [ "$tty" = true ] && [ -z "${CLAUDECODE:-}" ]; then
+    network=koala-egress
     egress
-    run koala-egress rules fetch "$program" || :
   fi
+  run "$network" "$@"
   ;;
 rules)
   if [ "$action" = frenchify ] && [ $# -eq 3 ]; then

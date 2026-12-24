@@ -311,5 +311,6 @@ def ask_list(label, check):
     return answers
 
 
-def ask_yes(label):
-    return ask(f"{label} (y/N)").lower() in ("y", "yes")
+def ask_yes(label, default=False):
+    answer = ask(f"{label} ({'Y/n' if default else 'y/N'})").lower()
+    return answer in ("y", "yes") if answer else default

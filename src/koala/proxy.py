@@ -15,7 +15,7 @@ from pathlib import Path
 
 from mitmproxy import http
 
-from koala.scope import Program, ScopeError
+from koala.scope import Program, ScopeError, mask
 
 SHEET = Path(os.environ["KOALA_SHEET"])
 LOG = SHEET.parent / "runs" / "proxy.jsonl"
@@ -42,7 +42,7 @@ class Gate:
         entry = {
             "time": round(time.time(), 3),
             "method": flow.request.method,
-            "url": flow.request.url,
+            "url": mask(flow.request.url),
             "status": status,
             **more,
         }

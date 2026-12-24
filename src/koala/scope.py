@@ -19,6 +19,19 @@ KEYS = {
 }
 
 
+# Query parameters whose value is a secret: never written, never shown.
+SECRET = re.compile(
+    r"([?&;][^=&#]*(?:token|secret|passw|key|sig|code|state|jwt|auth|session)"
+    r"[^=&#]*=)[^&#]*",
+    re.IGNORECASE,
+)
+
+
+def mask(url):
+    """The URL with the value of every secret-looking parameter hidden."""
+    return SECRET.sub(r"\1***", url)
+
+
 class ScopeError(Exception):
     pass
 

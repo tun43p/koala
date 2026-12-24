@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from koala.scope import Program, ScopeError
-from koala.sheet import sheet
+from koala.scope import Program, Rule, ScopeError, mask
+from koala.sheet import readable, sheet
 
 SHEET = """
 in_scope = ["*.example.com", "api.other.io/v1", "dev.other.io:8443"]
@@ -132,6 +132,23 @@ class Scope(unittest.TestCase):
         self.assertEqual(sheet.passes("https://a.test/ads/1"), "scope")
         with self.assertRaises(ScopeError):
             program('ignored = ["a b"]\n')
+
+    def test_mask(self):
+        # A secret in a URL is hidden before the log is written or shown.
+        self.assertEqual(
+            mask("https://a.test/cb?code=abc&page=2&access_token=x.y-z#frag"),
+            "https://a.test/cb?code=***&page=2&access_token=***#frag",
+        )
+        self.assertEqual(mask("https://a.test/x?q=tree"), "https://a.test/x?q=tree")
+        self.assertEqual(mask("https://a.test/token/abc"), "https://a.test/token/abc")
+
+    def test_readable(self):
+        # What a program page lists is only proposed when koala can read it.
+        listed = ["https://app.test/shop", "*.app.test", "Everything else", "a*.test"]
+        self.assertEqual(
+            readable(listed, Rule),
+            (["https://app.test/shop", "*.app.test"], ["Everything else", "a*.test"]),
+        )
 
     def test_sheet_round_trip(self):
         values = {

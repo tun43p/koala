@@ -26,7 +26,9 @@ ethical points, up to a ban.
 - Program data lives in `~/.local/share/koala/programs`, outside this public
   repository. Never read or edit it directly: use
   `./koala runs list|show <program>` for results and
-  `./koala notes list|show <program>` for notes and findings.
+  `./koala notes list|show <program>` for notes and findings. `captures/` holds
+  the user's screenshots: they may show a session token, never ask for them to
+  be published as they are.
 - Read the rules of a program before helping on it:
   `./koala rules show <program>`. `rules fetch` downloads them from the public
   YesWeHack page; `rules write` is the user's. They never widen the sheet.

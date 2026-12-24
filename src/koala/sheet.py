@@ -4,6 +4,7 @@ import json
 import re
 import tomllib
 
+from koala import rules
 from koala.programs import folder, load
 from koala.scope import WEB_PORTS, Program, Rule, ScopeError, parse
 from koala.ui import (
@@ -77,20 +78,95 @@ def ask_rate(answer):
     return int(answer)
 
 
-def interview():
-    print(paint("Answer from the program page. Enter keeps a default.", DIM))
+JOURNAL = """\
+# {program} - Journal
 
-    return {
-        "url": ask("Program page URL"),
-        "in_scope": ask_list("In scope, e.g. app.example.com, *.example.com", Rule),
-        "out_of_scope": ask_list("Out of scope, e.g. app.example.com/billing", Rule),
+## Goal
+
+- What must be achieved, in the program's own words.
+
+## What I control
+
+- Inputs, parameters, headers, roles.
+
+## Observations
+
+- One entry per test: what I sent, what came back, where my input showed up.
+
+## What the tests tell me
+
+- Fact:
+- Guess, to confirm:
+- Unknown:
+
+## Open questions
+"""
+
+
+def readable(entries, check):
+    """Splits what a program page lists into rules koala reads and the rest."""
+    good, rest = [], []
+
+    for entry in entries:
+        try:
+            check(entry)
+            good.append(entry)
+        except (ScopeError, ValueError):
+            rest.append(entry)
+
+    return good, rest
+
+
+def propose(label, entries, check, default):
+    """What the program page lists: each entry is kept only if you say so."""
+    good, rest = readable(entries, check)
+
+    if good or rest:
+        print(paint(f"{label}, from the program page:", BOLD))
+
+    for entry in rest:
+        print(paint(f"  - {entry} (not a rule koala reads, add it by hand)", DIM))
+
+    return [entry for entry in good if ask_yes(f"  {entry}  keep", default)]
+
+
+def page(url):
+    """The program as YesWeHack describes it, or nothing if it cannot be read."""
+    if not re.fullmatch(rules.PAGE, url):
+        return {}
+
+    try:
+        return rules.download(url)
+    except (ScopeError, OSError) as error:
+        print(paint(f"  the page was not read ({error}): fill in by hand", YELLOW))
+        return {}
+
+
+def interview():
+    """(the values of the sheet, the program page if it was read)"""
+    print(paint("Answer from the program page. Enter keeps a default.", DIM))
+    url = ask("Program page URL")
+    data = page(url)
+    scopes = [scope.get("scope") or "" for scope in data.get("scopes") or []]
+    agent = [f"User-Agent: {data['user_agent']}"] if data.get("user_agent") else []
+
+    # Enter refuses a target and keeps an exclusion: the safe side each time.
+    values = {
+        "url": url,
+        "in_scope": propose("In scope", scopes, Rule, False)
+        + ask_list("In scope, e.g. app.example.com, *.example.com", Rule),
+        "out_of_scope": propose(
+            "Out of scope", data.get("out_of_scope") or [], Rule, True
+        )
+        + ask_list("Out of scope, e.g. app.example.com/billing", Rule),
         "rate": ask("Requests per second", ask_rate, default=2),
-        "headers": ask_list(
-            "Required headers, e.g. User-Agent: ywh-you", Program.header
-        ),
+        "headers": propose("Required header", agent, Program.header, True)
+        + ask_list("Required headers, e.g. User-Agent: ywh-you", Program.header),
         "automation_allowed": ask_yes("Do the rules allow automated tools?"),
         "ai_allowed": ask_yes("Do the rules allow a hosted AI assistant?"),
     }
+
+    return values, data
 
 
 def new(args):
@@ -101,10 +177,13 @@ def new(args):
 
     # Only a person at a terminal fills the sheet in; an agent gets it locked.
     asked = interactive()
-    values = interview() if asked else {}
+    values, data = interview() if asked else ({}, {})
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(sheet(**values))
-    (file.parent / "notes").mkdir(exist_ok=True)
+    for kind in ("notes", "captures"):
+        (file.parent / kind).mkdir(exist_ok=True)
+    journal = file.parent / "notes" / "journal.md"
+    journal.write_text(JOURNAL.format(program=args.program))
     program = Program(file)
 
     print(paint(f"✔ created {args.program}/program.toml", BOLD, GREEN))
@@ -117,6 +196,9 @@ def new(args):
     print(f"  AI assistant: {switch(program.ai_allowed)}")
     scope = f"{len(program.include)} in scope, {len(program.exclude)} excluded"
     print(f"  {scope}, {program.rate} req/s, {len(program.headers)} header(s)")
+
+    if data:
+        rules.save(args.program, program.url, data)
 
 
 def candidates(program, log):

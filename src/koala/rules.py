@@ -137,6 +137,45 @@ def render(data, url, day):
     return text.strip() + "\n"
 
 
+def download(url):
+    """A public YesWeHack program, as the platform's API describes it."""
+    page = re.fullmatch(PAGE, url)
+
+    if not page:
+        raise ScopeError(
+            "the sheet's url is not a YesWeHack program page, "
+            "as https://yeswehack.com/programs/<name>"
+        )
+
+    try:
+        with urllib.request.urlopen(API + page[1]) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        raise ScopeError(
+            f"YesWeHack answered {error.code}: only public programs can be "
+            "downloaded, paste the rules with: koala rules write <program>"
+        ) from error
+
+
+def save(name, url, data):
+    """Writes rules/rules.md and its pictures, in place of an earlier copy."""
+    directory = folder(name) / "rules"
+    shutil.rmtree(directory, ignore_errors=True)
+    (directory / "images").mkdir(parents=True)
+    (directory / "rules.md").write_text(render(data, url, datetime.date.today()))
+    count = 0
+
+    # The addresses are signed and expire: the pictures are saved now.
+    for _, file, address in images(data):
+        if address.startswith("https://"):
+            with urllib.request.urlopen(address) as response:
+                (directory / "images" / file).write_bytes(response.read())
+            count += 1
+
+    saved = f"✔ saved {name}/rules/rules.md and {count} image(s)"
+    print(paint(saved, BOLD, GREEN))
+
+
 def rules(args):
     """Download a public program's rules and pictures, show them, or paste them."""
     program = load(args.program)
@@ -148,45 +187,12 @@ def rules(args):
             raise ScopeError(f"no rules yet, run: koala rules fetch {args.program}")
 
         sys.stdout.write(file.read_text())
-        return
-
-    if args.action == "write":
+    elif args.action == "write":
         # The rules decide what is allowed: an agent reads them, never writes them.
         if os.environ.get("KOALA_AGENT"):
             raise ScopeError("only the user writes the rules of a program")
 
         directory.mkdir(exist_ok=True)
         file.write_text(sys.stdin.read())
-        return
-
-    page = re.fullmatch(PAGE, program.url)
-
-    if not page:
-        raise ScopeError(
-            "the sheet's url is not a YesWeHack program page, "
-            "as https://yeswehack.com/programs/<name>"
-        )
-
-    try:
-        with urllib.request.urlopen(API + page[1]) as response:
-            data = json.load(response)
-    except urllib.error.HTTPError as error:
-        raise ScopeError(
-            f"YesWeHack answered {error.code}: only public programs can be "
-            f"downloaded, paste the rules with: koala rules write {args.program}"
-        ) from error
-
-    shutil.rmtree(directory, ignore_errors=True)
-    (directory / "images").mkdir(parents=True)
-    file.write_text(render(data, program.url, datetime.date.today()))
-    count = 0
-
-    # The addresses are signed and expire: the pictures are saved now.
-    for _, name, address in images(data):
-        if address.startswith("https://"):
-            with urllib.request.urlopen(address) as response:
-                (directory / "images" / name).write_bytes(response.read())
-            count += 1
-
-    saved = f"✔ saved {args.program}/rules/rules.md and {count} image(s)"
-    print(paint(saved, BOLD, GREEN))
+    else:
+        save(args.program, program.url, download(program.url))

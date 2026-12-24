@@ -79,8 +79,11 @@ koala help                                      # every command, in colours
 
 Program data lives in `~/.local/share/koala/programs/<program>/`, outside this
 public repository: even the existence of a private program is confidential. It
-holds `program.toml`, `runs/` (tool results and the proxy log) and `notes/`
-(your notes and findings, plain files you can edit directly).
+holds `program.toml`, `runs/` (tool results and the proxy log), `notes/` (your
+notes and findings, plain files you can edit directly, starting with a
+`journal.md` to fill in) and `captures/` (your screenshots and other evidence).
+The proxy log never holds a secret: the value of a URL parameter that looks like
+one (`token`, `code`, `key`...) is written as `***`.
 
 `koala rules fetch` reads the `url` of the sheet and saves the page of a public
 YesWeHack program in `rules/`: `rules.md` holds the rules, the scopes, what
@@ -118,7 +121,10 @@ the link in `~/.local/bin`. It never deletes program data: remove
 ## Program sheet
 
 In a terminal, `koala new` asks for each field of the sheet, checks every scope
-entry and header as you type it, and writes `program.toml`. You can still edit
+entry and header as you type it, and writes `program.toml`. Given the page of a
+public YesWeHack program, it first reads what the page lists and proposes each
+scope, exclusion and required User-Agent: you keep or drop them one by one, then
+add your own. Enter drops a target and keeps an exclusion. You can still edit
 the file afterwards. Run by an AI agent, or without a terminal, it creates the
 sheet empty with both switches off.
 

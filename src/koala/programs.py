@@ -10,7 +10,7 @@ import tomllib
 from collections import deque
 from pathlib import Path
 
-from koala.scope import Program, ScopeError
+from koala.scope import Program, ScopeError, mask
 from koala.ui import BOLD, DIM, GREEN, RED, YELLOW, ask, interactive, paint, switch
 
 # Program sheets, results and notes; word lists live beside them.
@@ -93,10 +93,11 @@ def info(args):
             print(f"    {getattr(value, 'entry', value)}")
 
     counts = (
-        len(list((folder(args.program) / kind).glob("*"))) for kind in ("runs", "notes")
+        len(list((folder(args.program) / kind).glob("*")))
+        for kind in ("runs", "notes", "captures")
     )
 
-    print("  {} result file(s), {} note(s)".format(*counts))
+    print("  {} result file(s), {} note(s), {} capture(s)".format(*counts))
 
 
 def gate(args):
@@ -174,7 +175,7 @@ def log(args):
         style = (BOLD, RED) if status == "blocked" else ()
         clock = time.strftime("%H:%M:%S", time.localtime(entry["time"]))
         note = "allowed" if entry.get("via") else entry.get("error", "")
-        request = f"{entry['method']:7} {entry['url']}"
+        request = f"{entry['method']:7} {mask(entry['url'])}"
         print(
             paint(clock, DIM), paint(f"{status:7}", *style), request, paint(note, DIM)
         )
